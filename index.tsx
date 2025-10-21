@@ -1,6 +1,12 @@
-
 import React, { useState, useCallback, useEffect, useRef, FormEvent } from 'react';
 import ReactDOM from 'react-dom/client';
+import { GoogleGenAI, Modality } from "@google/genai";
+
+// =================================================================
+// GEMINI API SETUP (for analysis, not TTS)
+// =================================================================
+const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+
 
 // =================================================================
 // TYPES (from types.ts)
@@ -11,7 +17,7 @@ interface PracticeWord {
   difficulty: number;
 }
 
-type Difficulty = 'easy' | 'hard';
+type Difficulty = 'easy' | 'hard' | 'speaking' | 'communication';
 
 type GameMode = 'system' | 'user_permanent' | 'user_temporary';
 
@@ -23,6 +29,11 @@ interface ScoreRecord {
   difficulty: Difficulty;
   timestamp: number;
   duration: number; // in seconds
+}
+
+interface CommunicationQuestion {
+  hint: string;
+  answer: string;
 }
 
 
@@ -58,24 +69,20 @@ const WORD_LIST: PracticeWord[] = [
   { word: 'Lưu loát', startsWith: 'L', difficulty: 1 },
   { word: 'Lấp lánh', startsWith: 'L', difficulty: 1 },
   { word: 'Lạc lõng', startsWith: 'L', difficulty: 1 },
-  { word: 'Lòng lợn', startsWith: 'L', difficulty: 1 },
   { word: 'Làm lành', startsWith: 'L', difficulty: 1 },
   { word: 'Lạnh lùng', startsWith: 'L', difficulty: 1 },
   { word: 'Lung lay', startsWith: 'L', difficulty: 1 },
   { word: 'Lễ phép', startsWith: 'L', difficulty: 1 },
   { word: 'Lý lịch', startsWith: 'L', difficulty: 1 },
   { word: 'Làm lơ', startsWith: 'L', difficulty: 1 },
-  { word: 'Lố lăng', startsWith: 'L', difficulty: 1 },
   { word: 'Lộn xộn', startsWith: 'L', difficulty: 1 },
   { word: 'Lưu luyến', startsWith: 'L', difficulty: 1 },
   { word: 'Lão làng', startsWith: 'L', difficulty: 1 },
   { word: 'Lực lưỡng', startsWith: 'L', difficulty: 1 },
   { word: 'Linh hoạt', startsWith: 'L', difficulty: 1 },
   { word: 'Lãng mạn', startsWith: 'L', difficulty: 1 },
-  { word: 'Lau lách', startsWith: 'L', difficulty: 1 },
   { word: 'Le lói', startsWith: 'L', difficulty: 1 },
   { word: 'Lo lắng', startsWith: 'L', difficulty: 1 },
-  { word: 'Lấp liếm', startsWith: 'L', difficulty: 1 },
   { word: 'Lanh lảnh', startsWith: 'L', difficulty: 1 },
   { word: 'Lúc lắc', startsWith: 'L', difficulty: 1 },
   { word: 'Lai lịch', startsWith: 'L', difficulty: 1 },
@@ -87,17 +94,13 @@ const WORD_LIST: PracticeWord[] = [
   { word: 'Lời thề', startsWith: 'L', difficulty: 1 },
   { word: 'Lời ru', startsWith: 'L', difficulty: 1 },
   { word: 'Lời khuyên', startsWith: 'L', difficulty: 1 },
-  { word: 'Lâm nghiệp', startsWith: 'L', difficulty: 1 },
-  { word: 'Lâm sản', startsWith: 'L', difficulty: 1 },
   { word: 'Lưu bút', startsWith: 'L', difficulty: 1 },
-  { word: 'Lưu lượng', startsWith: 'L', difficulty: 1 },
   { word: 'Lưu niệm', startsWith: 'L', difficulty: 1 },
   { word: 'Lưu trữ', startsWith: 'L', difficulty: 1 },
   { word: 'Lên tiếng', startsWith: 'L', difficulty: 1 },
   { word: 'Làm gương', startsWith: 'L', difficulty: 1 },
   { word: 'Làm phiền', startsWith: 'L', difficulty: 1 },
   { word: 'Làm biếng', startsWith: 'L', difficulty: 1 },
-  { word: 'Làm reo', startsWith: 'L', difficulty: 1 },
   { word: 'Làm giàu', startsWith: 'L', difficulty: 1 },
   { word: 'Làm khó', startsWith: 'L', difficulty: 1 },
   { word: 'Làm chủ', startsWith: 'L', difficulty: 1 },
@@ -109,7 +112,6 @@ const WORD_LIST: PracticeWord[] = [
   { word: 'Liều lĩnh', startsWith: 'L', difficulty: 1 },
   { word: 'Lịch thiệp', startsWith: 'L', difficulty: 1 },
   { word: 'Lý tưởng', startsWith: 'L', difficulty: 1 },
-  { word: 'Lỗ lãi', startsWith: 'L', difficulty: 1 },
   { word: 'Lỗi thời', startsWith: 'L', difficulty: 1 },
   { word: 'Lấn át', startsWith: 'L', difficulty: 1 },
   { word: 'Lấn chiếm', startsWith: 'L', difficulty: 1 },
@@ -143,12 +145,10 @@ const WORD_LIST: PracticeWord[] = [
   // L words - Difficulty 2
   { word: 'Lẽo đẽo', startsWith: 'L', difficulty: 2 },
   { word: 'Lắt léo', startsWith: 'L', difficulty: 2 },
-  { word: 'Lở loét', startsWith: 'L', difficulty: 2 },
   { word: 'Lấp lửng', startsWith: 'L', difficulty: 2 },
   { word: 'Lâm ly', startsWith: 'L', difficulty: 2 },
   { word: 'Lúng túng', startsWith: 'L', difficulty: 2 },
   { word: 'Làm nũng', startsWith: 'L', difficulty: 2 },
-  { word: 'Lao lung', startsWith: 'L', difficulty: 2 },
   { word: 'Lủng củng', startsWith: 'L', difficulty: 2 },
   { word: 'Loang lổ', startsWith: 'L', difficulty: 2 },
   { word: 'Lặng lẽ', startsWith: 'L', difficulty: 2 },
@@ -213,10 +213,6 @@ const WORD_LIST: PracticeWord[] = [
   { word: 'Nỗi khổ', startsWith: 'N', difficulty: 1 },
   { word: 'Nếp nhà', startsWith: 'N', difficulty: 1 },
   { word: 'Nếp sống', startsWith: 'N', difficulty: 1 },
-  { word: 'Nội bộ', startsWith: 'N', difficulty: 1 },
-  { word: 'Nội chiến', startsWith: 'N', difficulty: 1 },
-  { word: 'Nội thương', startsWith: 'N', difficulty: 1 },
-  { word: 'Nội y', startsWith: 'N', difficulty: 1 },
   { word: 'Nội trợ', startsWith: 'N', difficulty: 1 },
   { word: 'Nông thôn', startsWith: 'N', difficulty: 1 },
   { word: 'Nông sản', startsWith: 'N', difficulty: 1 },
@@ -224,9 +220,7 @@ const WORD_LIST: PracticeWord[] = [
   { word: 'Nuôi dưỡng', startsWith: 'N', difficulty: 1 },
   { word: 'Nuôi nấng', startsWith: 'N', difficulty: 1 },
   { word: 'Nói lắp', startsWith: 'N', difficulty: 1 },
-  { word: 'Nói thách', startsWith: 'N', difficulty: 1 },
   { word: 'Nói dối', startsWith: 'N', difficulty: 1 },
-  { word: 'Nói tục', startsWith: 'N', difficulty: 1 },
   { word: 'Nan giải', startsWith: 'N', difficulty: 1 },
   { word: 'Nóng lòng', startsWith: 'N', difficulty: 1 },
   { word: 'Nóng vội', startsWith: 'N', difficulty: 1 },
@@ -265,6 +259,110 @@ const WORD_LIST: PracticeWord[] = [
   { word: 'Nền nếp', startsWith: 'N', difficulty: 2 },
 ];
 
+const COMMUNICATION_QUESTIONS: CommunicationQuestion[] = [
+    { hint: 'Chất lỏng trong suốt, không màu, không mùi, dùng để uống.', answer: 'Nước' },
+    { hint: 'Cái chum to bằng sành, ngày xưa thường dùng để chứa nước mưa.', answer: 'Lu' },
+    { hint: 'Con vật thần thoại, đầu sư tử, có sừng, thường múa vào dịp Trung thu.', answer: 'Lân' },
+    { hint: 'Dụng cụ ăn uống có nhiều răng nhọn, thường đi đôi với dao hoặc thìa.', answer: 'Nĩa' },
+    { hint: 'Đồ vật bằng đồng, dùng để đốt trầm hương trên bàn thờ.', answer: 'Lư' },
+    { hint: 'Phần phía sau của cơ thể người, nằm giữa cổ và mông.', answer: 'Lưng' },
+    { hint: 'Con vật nuôi trong nhà, có cái mũi lớn, kêu eng éc.', answer: 'Lợn' },
+    { hint: 'Cái nồi nhỏ làm bằng đất nung, thường dùng để kho cá, kho thịt.', answer: 'Niêu' },
+    { hint: 'Loại gạo rất dẻo, thường dùng để nấu xôi hoặc làm bánh chưng.', answer: 'Nếp' },
+    { hint: 'Vết hằn, gấp trên quần áo hoặc trên da người già.', answer: 'Nếp' },
+    { hint: 'Một loại cây giống cây tre nhưng thân mỏng hơn, dùng để đan lát.', answer: 'Nứa' },
+    { hint: 'Đồ vật che mặt, thường dùng trong lễ hội hoá trang.', answer: 'Nạ' },
+    { hint: 'Một khu vực dân cư ở nông thôn, nhỏ hơn phố.', answer: 'Làng' },
+    { hint: 'Chỉ cảm giác mệt mỏi, uể oải, không muốn làm gì.', answer: 'Lười' },
+    { hint: 'Vòng kim loại bao quanh bánh xe.', answer: 'Niềng' },
+    { hint: 'Giường nhỏ cho em bé có thành cao để khỏi ngã.', answer: 'Nôi' },
+    { hint: 'Số tiền nhận được thêm khi gửi tiền tiết kiệm hoặc cho vay.', answer: 'Lãi' },
+    { hint: 'Tiền mừng tuổi được đựng trong phong bao màu đỏ vào dịp Tết.', answer: 'Lì xì' },
+    { hint: 'Dụng cụ trong nhà bếp thường dùng để nấu cơm, nấu canh.', answer: 'Nồi' },
+    { hint: 'Bộ phận quan trọng nhất nằm trong đầu, dùng để suy nghĩ và điều khiển cơ thể.', answer: 'Não' },
+    { hint: 'Khi làm sai một việc gì đó, bạn đã mắc phải điều này.', answer: 'Lỗi' },
+    { hint: 'Đơn vị thời gian có mười hai tháng.', answer: 'Năm' },
+    { hint: 'Món ăn làm từ thịt lợn xay, gói trong lá chuối, có vị chua.', answer: 'Nem' },
+    { hint: 'Dụng cụ dùng để đội trên đầu che mưa, che nắng.', answer: 'Nón' },
+    { hint: 'Có màu đỏ, rất nóng, dùng để nấu chín thức ăn.', answer: 'Lửa' },
+    { hint: 'Một loại gỗ rất quý, cứng và nặng, thường dùng làm cột nhà.', answer: 'Lim' },
+    { hint: 'Đồ vật dùng để chứa nước, cắm hoa, thường làm bằng gốm sứ.', answer: 'Lọ' },
+    { hint: 'Ánh sáng và hơi nóng từ mặt trời chiếu xuống.', answer: 'Nắng' },
+    { hint: 'Con đường nhỏ để đi lại.', answer: 'Lối' },
+    { hint: 'Đồ vật dùng để thắt quanh eo giữ cho quần không bị tuột.', answer: 'Nịt' },
+    { hint: 'Một loại củ, thường được luộc hoặc rang ăn rất bùi.', answer: 'Lạc' },
+    { hint: 'Dụng cụ có nhiều mắt nhỏ, dùng để bắt cá.', answer: 'Lưới' },
+    { hint: 'Lời nói, câu hát trong một bài hát.', answer: 'Lời' },
+    { hint: 'Sợi dùng để đan áo, khăn cho ấm vào mùa đông.', answer: 'Len' },
+    { hint: 'Thanh tre mỏng, dùng để đan rổ, rá hoặc làm khung diều.', answer: 'Nan' },
+    { hint: 'Cái chuông nhỏ, lắc kêu leng keng.', answer: 'Linh' },
+    { hint: 'Loại quả hình chuông, vỏ xanh hoặc vàng, ăn ngọt và mát.', answer: 'Lê' },
+    { hint: 'Dụng cụ để hỗ trợ người bị đau chân khi đi lại.', answer: 'Nạng' },
+    { hint: 'Vật dụng làm bằng tre hoặc gỗ, dùng để nhốt gà, chim.', answer: 'Lồng' },
+    { hint: 'Bề mặt phẳng dưới chân trong một căn nhà.', answer: 'Nền' },
+    { hint: 'Con lợn cái chuyên dùng để sinh sản.', answer: 'Nái' },
+    { hint: 'Cây tre cao được dựng lên trước sân nhà vào ngày Tết để xua đuổi tà ma.', answer: 'Nêu' },
+    { hint: 'Tấm lót dày và êm, dùng để trải trên giường cho dễ ngủ.', answer: 'Nệm' },
+    { hint: 'Chất độc trong răng hoặc đuôi của một số loài vật như rắn, ong.', answer: 'Nọc' },
+    { hint: 'Tình trạng hỗn loạn, mất trật tự.', answer: 'Loạn' },
+    { hint: 'Tấm mỏng đặt bên trong để che chắn hoặc làm êm.', answer: 'Lót' },
+    { hint: 'Đơn vị đo thể tích chất lỏng, bằng một ngàn mi-li-lít.', answer: 'Lít' },
+    { hint: 'Bộ phận bằng cao su của bánh xe.', answer: 'Lốp' },
+    { hint: 'Một nghi thức trang trọng, ví dụ như lễ khai giảng, lễ cưới.', answer: 'Lễ' },
+    { hint: 'Dụng cụ có nhiều răng, dùng để chải cho tóc suôn mượt.', answer: 'Lược' },
+    { hint: 'Ngôi nhà tạm làm bằng vải, có thể dựng lên và gấp lại khi đi cắm trại.', answer: 'Lều' },
+    { hint: 'Loại quả mọc thành chùm, có màu xanh hoặc tím, có thể dùng để ăn hoặc làm rượu vang.', answer: 'Nho' },
+    { hint: 'Loại quả nhỏ, màu đỏ sẫm, có vị chua ngọt, hay mọc ở miền Bắc.', answer: 'Lý' },
+    { hint: 'Một trong bốn hướng chính, ngược với hướng Bắc.', answer: 'Nam' },
+    { hint: 'Một loại nhạc cụ bằng đồng, gồm hai cái úp vào nhau tạo ra tiếng "xoèng".', answer: 'Nao' },
+    { hint: 'Tập hợp các học sinh cùng học chung một phòng, một cô giáo.', answer: 'Lớp' },
+    { hint: 'Bó giẻ hoặc vải vụn dùng để lau chùi.', answer: 'Nùi' },
+    { hint: 'Dụng cụ làm bằng tre, úp xuống nước để bắt cá, tôm.', answer: 'Nơm' },
+    { hint: 'Chỉ hành động nói dối, không trung thực.', answer: 'Lừa' },
+    { hint: 'Loại quả có nhiều mắt tròn, thịt trắng và hạt đen.', answer: 'Na' },
+    { hint: 'Vật trang trí làm bằng vải, được thắt lại đẹp mắt, thường cài trên tóc hoặc quần áo.', answer: 'Nơ' },
+    { hint: 'Vũ khí cán dài, có mũi nhọn ở đầu, dùng để phóng đi.', answer: 'Lao' },
+    { hint: 'Số không chia hết cho 2, ví dụ như 1, 3, 5.', answer: 'Lẻ' },
+    { hint: 'Sợi tre mỏng, dẻo, dùng để gói bánh chưng.', answer: 'Lạt' },
+    { hint: 'Khí chất, tính cách của một người.', answer: 'Nết' },
+    { hint: 'Cây lương thực chính ở Việt Nam, hạt dùng để nấu cơm.', answer: 'Lúa' },
+    { hint: 'Bài văn dài để trình bày một ý kiến, quan điểm về một vấn đề.', answer: 'Luận' },
+    { hint: 'Ống kim loại của khẩu súng.', answer: 'Nòng' },
+    { hint: 'Phần vỉa hè, mép của con đường.', answer: 'Lề' },
+    { hint: 'Bông hoa khi còn chưa nở hé ra.', answer: 'Nụ' },
+    { hint: 'Khoản tiền vay của người khác và phải có trách nhiệm trả lại.', answer: 'Nợ' },
+    { hint: 'Đường vạch ra khi viết chữ hoặc vẽ tranh.', answer: 'Nét' },
+    { hint: 'Loại vải rất mịn và mỏng, được dệt từ tơ của con tằm.', answer: 'Lụa' },
+    { hint: 'Một loại chữ viết cổ của người Việt.', answer: 'Nôm' },
+    { hint: 'Răng sắc và nhọn của một số loài vật ăn thịt như hổ, chó sói.', answer: 'Nanh' },
+    { hint: 'Thiết bị dùng để phát ra âm thanh cho to hơn.', answer: 'Loa' },
+    { hint: 'Cơn gió xoáy rất mạnh, có thể cuốn bay mọi thứ.', answer: 'Lốc' },
+    { hint: 'Cảm giác bụng đã đầy, không muốn ăn nữa.', answer: 'No' },
+    { hint: 'Nơi dùng để nướng bánh hoặc nung gạch, gốm.', answer: 'Lò' },
+    { hint: 'Vật làm bằng sáp, có bấc ở giữa, dùng để thắp sáng.', answer: 'Nến' },
+    { hint: 'Bộ phận quan trọng trên cây, có màu xanh giúp cây quang hợp.', answer: 'Lá' },
+    { hint: 'Màu xanh da trời đậm.', answer: 'Lam' },
+    { hint: 'Một loại thực vật không có lá, thường mọc ở nơi ẩm ướt, có thể ăn được.', answer: 'Nấm' },
+    { hint: 'Con vật hiền lành sống trong rừng, có sừng nhiều nhánh, chạy rất nhanh.', answer: 'Nai' },
+    { hint: 'Lĩnh vực chuyên môn hoặc hoạt động.', answer: 'Lĩnh' },
+    { hint: 'Hiện tượng da bị khô và rạn ra khi trời hanh, lạnh.', answer: 'Nẻ' },
+    { hint: 'Món ăn làm từ bột mì, có hình ống cong hoặc xoắn.', answer: 'Nui' },
+    { hint: 'Phần thịt màu hồng trong miệng, bao quanh chân răng.', answer: 'Lợi' },
+    { hint: 'Vật nhỏ, tròn, dùng để cài áo, quần cho khỏi tuột.', answer: 'Nút' },
+    { hint: 'Từ dùng để chỉ một người đàn ông lớn tuổi, có râu tóc bạc phơ.', answer: 'Lão' },
+    { hint: 'Tiền công trả cho người lao động hàng tháng.', answer: 'Lương' },
+    { hint: 'Đường rạn, vỡ trên bề mặt một vật gì đó như tường, bát đĩa.', answer: 'Nứt' },
+    { hint: 'Giọt nước chảy ra từ mắt khi buồn hoặc khi vui.', answer: 'Lệ' },
+    { hint: 'Bụi cây rậm rạp.', answer: 'Lùm' },
+    { hint: 'Người phục vụ trong quân đội, cầm súng bảo vệ tổ quốc.', answer: 'Lính' },
+    { hint: 'Tiếng nổ rất to trên trời khi có sấm sét.', answer: 'Lôi' },
+    { hint: 'Vỏ đồ hộp bằng kim loại mỏng.', answer: 'Lon' },
+    { hint: 'Cuốn sổ hoặc tờ giấy để xem ngày, tháng, năm.', answer: 'Lịch' },
+    { hint: 'Bộ phận trong miệng, dùng để nếm và phát âm.', answer: 'Lưỡi' },
+    { hint: 'Tổ quốc, đất nước nơi mình sinh sống.', answer: 'Nước' },
+    { hint: 'Món ăn cuốn bằng bánh tráng, có nhân thịt và rau.', answer: 'Nem' },
+    { hint: 'Cây có hình dáng giống cây nấm nhưng thường có độc.', answer: 'Nấm' }
+];
 
 // =================================================================
 // HELPER COMPONENTS & FUNCTIONS
@@ -278,6 +376,12 @@ const BackIcon: React.FC<{className?: string}> = ({className}) => (
 const ClockIcon: React.FC<{className?: string}> = ({className}) => (
     <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="currentColor">
         <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"></path>
+    </svg>
+);
+
+const MicrophoneIcon: React.FC<{className?: string}> = ({className}) => (
+    <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.58 14.86 14.48 17 12 17s-4.58-2.14-4.93-5.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.42 3.01 2.99 5.36 5.91 5.78V20H9v2h6v-2h-2v-2.08c2.92-.42 5.49-2.77 5.91-5.78.01-.6-.39-1.14-1-1.14z"></path>
     </svg>
 );
 
@@ -317,6 +421,38 @@ const SpeakerIcon: React.FC<{className?: string}> = ({className}) => (
     </svg>
 );
 
+// =================================================================
+// HELPER FUNCTIONS for Gemini TTS
+// =================================================================
+function decode(base64: string): Uint8Array {
+  const binaryString = atob(base64);
+  const len = binaryString.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function decodeAudioData(
+  data: Uint8Array,
+  ctx: AudioContext,
+  sampleRate: number,
+  numChannels: number,
+): Promise<AudioBuffer> {
+  const dataInt16 = new Int16Array(data.buffer);
+  const frameCount = dataInt16.length / numChannels;
+  const buffer = ctx.createBuffer(numChannels, frameCount, sampleRate);
+
+  for (let channel = 0; channel < numChannels; channel++) {
+    const channelData = buffer.getChannelData(channel);
+    for (let i = 0; i < frameCount; i++) {
+      channelData[i] = dataInt16[i * numChannels + channel] / 32768.0;
+    }
+  }
+  return buffer;
+}
+
 
 // =================================================================
 // COMPONENT: LoginScreen (from components/LoginScreen.tsx)
@@ -334,7 +470,7 @@ const LoginScreen: React.FC<{ onLogin: (name: string) => void; }> = ({ onLogin }
     return (
         <div className="bg-white/80 backdrop-blur-sm rounded-3xl shadow-2xl p-8 text-center animate-fade-in">
             <SunIcon className="w-24 h-24 mx-auto text-yellow-400 -mt-20 mb-4" />
-            <h2 className="text-3xl font-extrabold text-sky-800">Chào mừng em!</h2>
+            <h2 className="text-3xl font-extrabold text-indigo-800">Chào mừng em!</h2>
             <p className="text-slate-600 mt-2 font-semibold">Hãy nhập tên để bắt đầu và lưu điểm nhé.</p>
             <form onSubmit={handleSubmit} className="mt-8 flex flex-col items-center gap-4">
                 <input
@@ -342,14 +478,14 @@ const LoginScreen: React.FC<{ onLogin: (name: string) => void; }> = ({ onLogin }
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Tên của em"
-                    className="w-full max-w-sm px-5 py-3 text-lg border-2 border-slate-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition"
+                    className="w-full max-w-sm px-5 py-3 text-lg border-2 border-slate-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500 transition"
                     autoFocus
                     maxLength={20}
                 />
                 <button
                     type="submit"
                     disabled={!name.trim()}
-                    className="w-full max-w-sm py-4 px-6 bg-sky-600 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-sky-500 transition-all transform hover:scale-105 disabled:bg-slate-400 disabled:cursor-not-allowed disabled:scale-100"
+                    className="w-full max-w-sm py-4 px-6 bg-rose-500 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-rose-500 transition-all transform hover:scale-105 disabled:bg-slate-400 disabled:cursor-not-allowed disabled:scale-100"
                 >
                     Bắt đầu
                 </button>
@@ -358,6 +494,54 @@ const LoginScreen: React.FC<{ onLogin: (name: string) => void; }> = ({ onLogin }
     );
 };
 
+// =================================================================
+// COMPONENT: GameMenu
+// =================================================================
+const GameMenu: React.FC<{ onSelect: (mode: 'listening' | 'speaking' | 'communication') => void }> = ({ onSelect }) => {
+    return (
+        <div className="bg-white/80 backdrop-blur-sm rounded-3xl shadow-2xl p-8 animate-fade-in">
+            <h2 className="text-3xl font-extrabold text-indigo-800 text-center mb-6">Chọn chế độ luyện tập</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <button
+                    onClick={() => onSelect('listening')}
+                    className="p-6 text-left rounded-2xl shadow-lg transition-all transform hover:scale-105 focus:outline-none bg-gradient-to-br from-blue-500 to-indigo-600 focus:ring-4 focus:ring-indigo-300 text-white"
+                >
+                    <div className="flex items-center gap-4">
+                        <span className="text-4xl">🎧</span>
+                        <div>
+                            <h3 className="text-2xl font-bold">Luyện Nghe L/N</h3>
+                            <p className="mt-1 text-white/90">Nghe và phân biệt các từ bắt đầu bằng L và N.</p>
+                        </div>
+                    </div>
+                </button>
+                <button
+                    onClick={() => onSelect('speaking')}
+                    className="p-6 text-left rounded-2xl shadow-lg transition-all transform hover:scale-105 focus:outline-none bg-gradient-to-br from-pink-500 to-rose-600 focus:ring-4 focus:ring-rose-300 text-white"
+                >
+                    <div className="flex items-center gap-4">
+                        <span className="text-4xl">🎙️</span>
+                        <div>
+                            <h3 className="text-2xl font-bold">Luyện Nói L/N</h3>
+                            <p className="mt-1 text-white/90">Đọc to và nhận phản hồi từ AI.</p>
+                        </div>
+                    </div>
+                </button>
+                 <button
+                    onClick={() => onSelect('communication')}
+                    className="p-6 text-left rounded-2xl shadow-lg transition-all transform hover:scale-105 focus:outline-none bg-gradient-to-br from-amber-500 to-orange-600 focus:ring-4 focus:ring-orange-300 text-white md:col-span-2"
+                >
+                    <div className="flex items-center gap-4">
+                        <span className="text-4xl">💡</span>
+                        <div>
+                            <h3 className="text-2xl font-bold">Luyện Giao tiếp</h3>
+                            <p className="mt-1 text-white/90">Đoán từ qua gợi ý và câu đố của AI.</p>
+                        </div>
+                    </div>
+                </button>
+            </div>
+        </div>
+    );
+};
 
 // =================================================================
 // COMPONENT: DifficultySelector (from components/DifficultySelector.tsx)
@@ -384,8 +568,8 @@ const DifficultyButton: React.FC<{
     </button>
 );
 
-const GameSetup: React.FC<{ playerName: string; onStartGame: (difficulty: Difficulty, numQuestions: number) => void; onLogout: () => void; onViewLeaderboard: () => void; }> = ({ playerName, onStartGame, onLogout, onViewLeaderboard }) => {
-  const [difficulty, setDifficulty] = useState<Difficulty | null>(null);
+const ListeningGameSetup: React.FC<{ playerName: string; onStartGame: (difficulty: 'easy' | 'hard', numQuestions: number) => void; onLogout: () => void; onViewLeaderboard: () => void; onBack: () => void; }> = ({ playerName, onStartGame, onLogout, onViewLeaderboard, onBack }) => {
+  const [difficulty, setDifficulty] = useState<'easy' | 'hard' | null>(null);
   const [numQuestions, setNumQuestions] = useState<number>(10);
   
   const allWordsCount = WORD_LIST.length;
@@ -396,7 +580,7 @@ const GameSetup: React.FC<{ playerName: string; onStartGame: (difficulty: Diffic
   
   const availableQuestionCounts = getAvailableQuestionCounts();
 
-  const handleDifficultySelect = (selected: Difficulty) => {
+  const handleDifficultySelect = (selected: 'easy' | 'hard') => {
     setDifficulty(selected);
     if (!availableQuestionCounts.includes(numQuestions)) {
         setNumQuestions(10);
@@ -412,8 +596,11 @@ const GameSetup: React.FC<{ playerName: string; onStartGame: (difficulty: Diffic
   return (
     <div className="bg-white/80 backdrop-blur-sm rounded-3xl shadow-2xl p-6 md:p-8 animate-fade-in">
       <div className="flex justify-between items-start mb-6">
-        <h2 className="text-2xl font-bold text-slate-800">Chọn chế độ chơi</h2>
-        <button onClick={onLogout} className="text-sm font-semibold text-sky-600 hover:underline bg-white/50 py-1 px-3 rounded-full">Đổi người chơi</button>
+        <div>
+          <button onClick={onBack} className="flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:underline mb-2"><BackIcon className="w-4 h-4" /> Về menu chính</button>
+          <h2 className="text-2xl font-bold text-slate-800">Luyện Nghe L/N</h2>
+        </div>
+        <button onClick={onLogout} className="text-sm font-semibold text-indigo-600 hover:underline bg-white/50 py-1 px-3 rounded-full">Đổi người chơi</button>
       </div>
       
       <div className="space-y-4">
@@ -424,15 +611,15 @@ const GameSetup: React.FC<{ playerName: string; onStartGame: (difficulty: Diffic
                    icon="🌱"
                    title="Dễ"
                    description="Từ ngữ đơn giản, quen thuộc."
-                   bgColor="bg-gradient-to-br from-emerald-500 to-green-600 focus:ring-green-300"
+                   bgColor="bg-gradient-to-br from-lime-500 to-green-600 focus:ring-lime-300"
                    onClick={() => handleDifficultySelect('easy')}
                    isSelected={difficulty === 'easy'}
                />
                <DifficultyButton 
                    icon="🚀"
                    title="Khó"
-                   description="Nghe 1 lần, 3 giây trả lời, tốc độ nhanh."
-                   bgColor="bg-gradient-to-br from-amber-500 to-orange-600 focus:ring-red-300"
+                   description="Nghe 1 lần, 3 giây trả lời."
+                   bgColor="bg-gradient-to-br from-red-500 to-rose-600 focus:ring-rose-300"
                    onClick={() => handleDifficultySelect('hard')}
                    isSelected={difficulty === 'hard'}
                />
@@ -444,7 +631,7 @@ const GameSetup: React.FC<{ playerName: string; onStartGame: (difficulty: Diffic
                 <h3 className="font-bold text-slate-700 mb-3 text-lg">2. Chọn số câu:</h3>
                 <div className="flex flex-wrap gap-3">
                     {availableQuestionCounts.map(count => (
-                        <button key={count} onClick={() => setNumQuestions(count)} className={`px-5 py-2 rounded-full font-bold transition-all transform hover:scale-105 ${numQuestions === count ? 'bg-sky-600 text-white shadow-md' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`}>{count} câu</button>
+                        <button key={count} onClick={() => setNumQuestions(count)} className={`px-5 py-2 rounded-full font-bold transition-all transform hover:scale-105 ${numQuestions === count ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`}>{count} câu</button>
                     ))}
                 </div>
             </div>
@@ -455,13 +642,13 @@ const GameSetup: React.FC<{ playerName: string; onStartGame: (difficulty: Diffic
         <button
             onClick={handleStart}
             disabled={!difficulty}
-            className="w-full flex-1 py-4 px-6 bg-sky-600 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-sky-500 transition-all transform hover:scale-105 disabled:bg-slate-400 disabled:cursor-not-allowed disabled:scale-100"
+            className="w-full flex-1 py-4 px-6 bg-rose-500 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-rose-500 transition-all transform hover:scale-105 disabled:bg-slate-400 disabled:cursor-not-allowed disabled:scale-100"
         >
           Bắt đầu
         </button>
         <button
             onClick={onViewLeaderboard}
-            className="w-full sm:w-auto py-4 px-6 bg-white text-sky-700 rounded-xl shadow-md border-2 border-sky-200 hover:bg-sky-100 transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 font-bold text-lg"
+            className="w-full sm:w-auto py-4 px-6 bg-white text-rose-700 rounded-xl shadow-md border-2 border-rose-200 hover:bg-rose-100 transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 font-bold text-lg"
         >
           Bảng xếp hạng
         </button>
@@ -479,14 +666,14 @@ const Scoreboard: React.FC<{ correct: number; total: number; elapsedTime: number
     <div className="bg-white/80 backdrop-blur-md rounded-2xl shadow-lg p-4 flex-grow flex justify-around items-center text-slate-700">
       <div className="text-center">
         <h2 className="text-lg font-bold text-slate-600">Điểm số</h2>
-        <div className="text-3xl font-extrabold text-sky-700">
+        <div className="text-3xl font-extrabold text-indigo-700">
           {correct} / {total}
         </div>
       </div>
       <div className="border-l border-slate-300 h-12"></div>
       <div className="text-center">
         <h2 className="text-lg font-bold text-slate-600">Thời gian</h2>
-        <div className="flex items-center gap-2 text-3xl font-extrabold text-sky-700">
+        <div className="flex items-center gap-2 text-3xl font-extrabold text-indigo-700">
           <ClockIcon className="w-7 h-7" />
           <span>{formatTime(elapsedTime)}</span>
         </div>
@@ -574,7 +761,7 @@ const Confetti: React.FC<{ onComplete: () => void }> = ({ onComplete }) => {
 
 const audioContext = typeof window !== 'undefined' ? new (window.AudioContext || (window as any).webkitAudioContext)() : null;
 const playCorrectSound = () => {
-  if (!audioContext || audioContext.state === 'suspended') audioContext.resume();
+  if (audioContext && audioContext.state === 'suspended') audioContext.resume();
   if (!audioContext) return;
   const now = audioContext.currentTime;
   const oscillator = audioContext.createOscillator();
@@ -591,7 +778,7 @@ const playCorrectSound = () => {
   oscillator.stop(now + 0.5);
 };
 const playIncorrectSound = () => {
-  if (!audioContext || audioContext.state === 'suspended') audioContext.resume();
+  if (audioContext && audioContext.state === 'suspended') audioContext.resume();
   if (!audioContext) return;
   const now = audioContext.currentTime;
   const oscillator = audioContext.createOscillator();
@@ -608,10 +795,23 @@ const playIncorrectSound = () => {
   oscillator.stop(now + 0.3);
 };
 
-const WordCard: React.FC<{ word: PracticeWord; onCorrect: () => void; onIncorrect: () => void; onNext: () => void; isLastWord: boolean; difficulty: Difficulty; speechRate: number; onSpeechRateChange: (rate: number) => void; voices: SpeechSynthesisVoice[]; selectedVoiceURI: string | null; onVoiceChange: (uri: string) => void; }> = ({ word, onCorrect, onIncorrect, onNext, isLastWord, difficulty, speechRate, onSpeechRateChange, voices, selectedVoiceURI, onVoiceChange }) => {
+const WordCard: React.FC<{
+    word: PracticeWord;
+    onCorrect: () => void;
+    onIncorrect: () => void;
+    onNext: () => void;
+    isLastWord: boolean;
+    difficulty: 'easy' | 'hard';
+    isSpeaking: boolean;
+    onSpeak: (text: string, isHard: boolean) => void;
+    voices: SpeechSynthesisVoice[];
+    selectedVoiceURI: string | null;
+    onVoiceChange: (uri: string) => void;
+    speechRate: number;
+    onSpeechRateChange: (rate: number) => void;
+}> = ({ word, onCorrect, onIncorrect, onNext, isLastWord, difficulty, isSpeaking, onSpeak, voices, selectedVoiceURI, onVoiceChange, speechRate, onSpeechRateChange }) => {
   const [guess, setGuess] = useState<'L' | 'N' | null>(null);
   const [isRevealed, setIsRevealed] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
   const [timeLeft, setTimeLeft] = useState(3);
   const [showConfetti, setShowConfetti] = useState(false);
   const timerRef = useRef<number | null>(null);
@@ -624,28 +824,8 @@ const WordCard: React.FC<{ word: PracticeWord; onCorrect: () => void; onIncorrec
   }, [isRevealed, onIncorrect]);
 
   const speakWord = useCallback(() => {
-    if (!word || typeof window.speechSynthesis === 'undefined') {
-      alert('Trình duyệt của bạn không hỗ trợ tính năng này.');
-      return;
-    }
-    window.speechSynthesis.cancel();
-    
-    setIsSpeaking(true);
-    const utterance = new SpeechSynthesisUtterance(word.word);
-    utterance.lang = 'vi-VN';
-    utterance.rate = difficulty === 'hard' ? 1.0 : speechRate;
-    
-    if (selectedVoiceURI) {
-        const voice = voices.find(v => v.voiceURI === selectedVoiceURI);
-        if (voice) utterance.voice = voice;
-    }
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = (e) => {
-        console.error("Speech synthesis error:", e);
-        setIsSpeaking(false);
-    };
-    window.speechSynthesis.speak(utterance);
-  }, [word, speechRate, voices, selectedVoiceURI, difficulty]);
+      onSpeak(word.word, difficulty === 'hard');
+  }, [word, onSpeak, difficulty]);
 
   useEffect(() => {
     if (difficulty === 'hard' && !isRevealed) {
@@ -664,10 +844,12 @@ const WordCard: React.FC<{ word: PracticeWord; onCorrect: () => void; onIncorrec
   }, [difficulty, isRevealed, handleTimesUp]);
   
   useEffect(() => {
-    const timer = setTimeout(() => speakWord(), 300);
-    return () => {
+    const timer = setTimeout(() => speakWord(), 100);
+    return () => { 
         clearTimeout(timer);
-        if(window.speechSynthesis) window.speechSynthesis.cancel();
+        if (window.speechSynthesis) {
+            window.speechSynthesis.cancel();
+        }
     };
   }, [speakWord]);
   
@@ -696,7 +878,7 @@ const WordCard: React.FC<{ word: PracticeWord; onCorrect: () => void; onIncorrec
   const microsoftVoices = voices.filter(v => v.name.toLowerCase().includes('microsoft'));
   const googleVoices = voices.filter(v => v.name.toLowerCase().includes('google') && !v.name.toLowerCase().includes('microsoft'));
   const otherVoices = voices.filter(v => !v.name.toLowerCase().includes('microsoft') && !v.name.toLowerCase().includes('google'));
-
+  
   return (
     <div className="bg-white/90 rounded-3xl shadow-2xl p-6 md:p-8 transition-all duration-500 ease-in-out">
         {showConfetti && <Confetti onComplete={() => setShowConfetti(false)} />}
@@ -718,20 +900,46 @@ const WordCard: React.FC<{ word: PracticeWord; onCorrect: () => void; onIncorrec
             <div className="flex flex-col sm:flex-row justify-center items-center gap-4">
                 <div>
                     <label htmlFor="voice-select" className="text-sm text-slate-600 mr-2 font-bold">Giọng đọc:</label>
-                    <select id="voice-select" value={selectedVoiceURI || ''} onChange={(e) => onVoiceChange(e.target.value)} className="rounded-lg border-slate-300 shadow-sm focus:border-sky-400 focus:ring focus:ring-sky-300 focus:ring-opacity-50 text-sm py-1.5 px-2 font-semibold" aria-label="Chọn giọng đọc" disabled={voices.length === 0}>
-                        {voices.length > 0 ? (
+                    <select id="voice-select" value={selectedVoiceURI || ''} onChange={(e) => onVoiceChange(e.target.value)} className="rounded-lg border-slate-300 shadow-sm focus:border-indigo-400 focus:ring focus:ring-indigo-300 focus:ring-opacity-50 text-sm py-1.5 px-2 font-semibold" aria-label="Chọn giọng đọc" disabled={voices.length === 0}>
+                         {voices.length > 0 ? (
                           <>
-                            {microsoftVoices.length > 0 && <optgroup label="Giọng đọc đề xuất (Microsoft)">{microsoftVoices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}</optgroup>}
-                            {googleVoices.length > 0 && <optgroup label="Giọng đọc Google">{googleVoices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}</optgroup>}
-                            {otherVoices.length > 0 && <optgroup label="Giọng đọc khác">{otherVoices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}</optgroup>}
+                            {microsoftVoices.length > 0 && (
+                                <optgroup label="Giọng đọc đề xuất (Microsoft)">
+                                    {microsoftVoices.map(voice => (
+                                        <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>
+                                    ))}
+                                </optgroup>
+                            )}
+                            {googleVoices.length > 0 && (
+                                <optgroup label="Giọng đọc Google">
+                                    {googleVoices.map(voice => (
+                                        <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>
+                                    ))}
+                                </optgroup>
+                            )}
+                            {otherVoices.length > 0 && (
+                                <optgroup label="Giọng đọc khác">
+                                    {otherVoices.map(voice => (
+                                        <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>
+                                    ))}
+                                </optgroup>
+                            )}
                           </>
-                        ) : <option>Đang tải giọng đọc...</option>}
+                        ) : (
+                          <option>Đang tải giọng đọc...</option>
+                        )}
                     </select>
                 </div>
                 {difficulty !== 'hard' && (
                   <div>
                       <label htmlFor="speed-select" className="text-sm text-slate-600 mr-2 font-bold">Tốc độ:</label>
-                      <select id="speed-select" value={speechRate} onChange={(e) => onSpeechRateChange(Number(e.target.value))} className="rounded-lg border-slate-300 shadow-sm focus:border-sky-400 focus:ring focus:ring-sky-300 focus:ring-opacity-50 text-sm py-1.5 px-2 font-semibold" aria-label="Chọn tốc độ đọc">
+                      <select
+                          id="speed-select"
+                          value={speechRate}
+                          onChange={(e) => onSpeechRateChange(Number(e.target.value))}
+                          className="rounded-lg border-slate-300 shadow-sm focus:border-indigo-400 focus:ring focus:ring-indigo-300 focus:ring-opacity-50 text-sm py-1.5 px-2 font-semibold"
+                          aria-label="Chọn tốc độ đọc"
+                      >
                           <option value="0.5">Rất chậm</option>
                           <option value="0.65">Chậm</option>
                           <option value="0.8">Vừa</option>
@@ -747,7 +955,7 @@ const WordCard: React.FC<{ word: PracticeWord; onCorrect: () => void; onIncorrec
          <div className="mt-8 flex flex-col items-center justify-center gap-4 w-full animate-fade-in">
             <div className={`text-center p-4 rounded-xl w-full ${guess !== null && isCorrect ? 'bg-green-100' : 'bg-red-100'}`}>
                 <p className={`font-bold text-2xl mb-1 ${guess !== null && isCorrect ? 'text-green-800' : 'text-red-800'}`}>{guess === null ? 'Hết giờ!' : (isCorrect ? 'Chính xác!' : 'Chưa đúng!')}</p>
-                <p className="text-6xl md:text-7xl font-extrabold tracking-wider text-sky-800">{word.word}</p>
+                <p className="text-6xl md:text-7xl font-extrabold tracking-wider text-indigo-800">{word.word}</p>
             </div>
         </div>
       )}
@@ -760,7 +968,7 @@ const WordCard: React.FC<{ word: PracticeWord; onCorrect: () => void; onIncorrec
         ) : (
             <div className="grid grid-cols-3 gap-4 md:gap-6 items-stretch animate-fade-in">
                 <button disabled className={`py-8 md:py-10 text-5xl md:text-6xl font-extrabold rounded-2xl shadow-lg transition-all duration-300 focus:outline-none disabled:opacity-70 ${getButtonClass('L', '')}`}>L</button>
-                <button onClick={onNext} className="w-full h-full flex flex-col items-center justify-center gap-2 p-2 bg-sky-600 text-white font-bold rounded-2xl shadow-lg hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-sky-500 transition-all transform hover:scale-105 text-lg md:text-xl" aria-label="Câu tiếp theo">
+                <button onClick={onNext} className="w-full h-full flex flex-col items-center justify-center gap-2 p-2 bg-rose-500 text-white font-bold rounded-2xl shadow-lg hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-rose-500 transition-all transform hover:scale-105 text-lg md:text-xl" aria-label="Câu tiếp theo">
                     <span>{isLastWord ? 'Hoàn thành' : 'Câu tiếp theo'}</span>
                     <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clipRule="evenodd" /></svg>
                 </button>
@@ -788,19 +996,19 @@ const FinalScore: React.FC<{ score: { correct: number; total: number; }; onPlayA
     <div className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl p-8 text-center animate-fade-in relative overflow-hidden">
       <StarIcon className="absolute -top-4 -left-4 w-24 h-24 text-yellow-300/50 transform rotate-12" />
       <StarIcon className="absolute -bottom-6 -right-5 w-24 h-24 text-yellow-300/50 transform -rotate-12" />
-      <h2 className="text-4xl font-extrabold text-sky-800">Hoàn thành!</h2>
+      <h2 className="text-4xl font-extrabold text-indigo-800">Hoàn thành!</h2>
       <p className="text-xl text-slate-600 mt-2 font-semibold">{message}</p>
       <div className="my-8">
         <p className="text-2xl text-slate-700 font-bold">Điểm của em:</p>
-        <p className="text-7xl font-extrabold text-sky-600 my-2">{score.correct} / {score.total}</p>
+        <p className="text-7xl font-extrabold text-rose-600 my-2">{score.correct} / {score.total}</p>
         <div className="w-full bg-slate-200 rounded-full h-5 mt-4 shadow-inner">
           <div className="bg-gradient-to-r from-green-400 to-emerald-500 h-5 rounded-full transition-all duration-1000 ease-out" style={{ width: `${percentage}%` }}></div>
         </div>
         <p className="text-3xl font-bold text-emerald-600 mt-2 flex items-center justify-center gap-2">{percentage}% <StarIcon className="w-8 h-8 text-yellow-400" /></p>
       </div>
       <div className="flex flex-col sm:flex-row gap-4">
-        <button onClick={onPlayAgain} className="w-full py-4 px-6 bg-sky-600 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-sky-500 transition-all transform hover:scale-105">Chơi lại</button>
-        <button onClick={onViewLeaderboard} className="w-full py-4 px-6 bg-white text-sky-700 rounded-xl shadow-md border-2 border-sky-200 hover:bg-sky-100 transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 font-bold text-lg transform hover:scale-105">Bảng xếp hạng</button>
+        <button onClick={onPlayAgain} className="w-full py-4 px-6 bg-rose-500 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-rose-500 transition-all transform hover:scale-105">Chơi lại</button>
+        <button onClick={onViewLeaderboard} className="w-full py-4 px-6 bg-white text-rose-700 rounded-xl shadow-md border-2 border-rose-200 hover:bg-rose-100 transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 font-bold text-lg transform hover:scale-105">Bảng xếp hạng</button>
       </div>
     </div>
   );
@@ -822,7 +1030,7 @@ const Leaderboard: React.FC<{ scores: ScoreRecord[]; currentRecordId: string | n
   }
   const getRankItemClass = (rank: number, id: string) => {
     let classes = 'flex items-center justify-between p-3 rounded-xl transition-all shadow-sm ';
-    if (id === currentRecordId) return classes + 'bg-sky-200 scale-105 shadow-lg ring-2 ring-sky-400 ';
+    if (id === currentRecordId) return classes + 'bg-rose-100 scale-105 shadow-lg ring-2 ring-rose-400 ';
     if (rank === 0) return classes + 'bg-gradient-to-r from-amber-100 to-yellow-200';
     if (rank === 1) return classes + 'bg-gradient-to-r from-slate-100 to-gray-200';
     if (rank === 2) return classes + 'bg-gradient-to-r from-orange-100 to-amber-200';
@@ -832,15 +1040,17 @@ const Leaderboard: React.FC<{ scores: ScoreRecord[]; currentRecordId: string | n
   return (
     <div className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl p-6 md:p-8 w-full animate-fade-in">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-2xl md:text-3xl font-extrabold text-sky-800 flex items-center gap-3"><TrophyIcon className="w-9 h-9 text-yellow-500" />Bảng xếp hạng</h2>
-        <button onClick={onBack} className="py-2 px-5 bg-white text-sky-700 font-bold rounded-xl shadow-md border-2 border-sky-200 hover:bg-sky-100 transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500">Quay lại</button>
+        <h2 className="text-2xl md:text-3xl font-extrabold text-indigo-800 flex items-center gap-3"><TrophyIcon className="w-9 h-9 text-yellow-500" />Bảng xếp hạng</h2>
+        <button onClick={onBack} className="py-2 px-5 bg-white text-rose-700 font-bold rounded-xl shadow-md border-2 border-rose-200 hover:bg-rose-100 transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500">Quay lại</button>
       </div>
-      <div className="flex border-b-2 border-slate-200 mb-4">
-        <button onClick={() => setActiveTab('easy')} className={`px-6 py-3 font-bold text-lg transition-colors ${activeTab === 'easy' ? 'text-sky-600 border-b-4 border-sky-600' : 'text-slate-500 hover:text-slate-800'}`}>Dễ</button>
-        <button onClick={() => setActiveTab('hard')} className={`px-6 py-3 font-bold text-lg transition-colors ${activeTab === 'hard' ? 'text-amber-600 border-b-4 border-amber-600' : 'text-slate-500 hover:text-slate-800'}`}>Khó</button>
+      <div className="flex border-b-2 border-slate-200 mb-4 overflow-x-auto">
+        <button onClick={() => setActiveTab('easy')} className={`flex-shrink-0 px-4 py-3 font-bold text-lg transition-colors ${activeTab === 'easy' ? 'text-indigo-600 border-b-4 border-indigo-600' : 'text-slate-500 hover:text-slate-800'}`}>Nghe (Dễ)</button>
+        <button onClick={() => setActiveTab('hard')} className={`flex-shrink-0 px-4 py-3 font-bold text-lg transition-colors ${activeTab === 'hard' ? 'text-red-600 border-b-4 border-red-600' : 'text-slate-500 hover:text-slate-800'}`}>Nghe (Khó)</button>
+        <button onClick={() => setActiveTab('speaking')} className={`flex-shrink-0 px-4 py-3 font-bold text-lg transition-colors ${activeTab === 'speaking' ? 'text-rose-600 border-b-4 border-rose-600' : 'text-slate-500 hover:text-slate-800'}`}>Luyện Nói</button>
+        <button onClick={() => setActiveTab('communication')} className={`flex-shrink-0 px-4 py-3 font-bold text-lg transition-colors ${activeTab === 'communication' ? 'text-orange-600 border-b-4 border-orange-600' : 'text-slate-500 hover:text-slate-800'}`}>Giao tiếp</button>
       </div>
       {filteredScores.length === 0 ? (
-        <p className="text-center text-slate-600 py-8 font-semibold text-lg">Chưa có thành tích nào ở mức {activeTab === 'easy' ? 'Dễ' : 'Khó'}.</p>
+        <p className="text-center text-slate-600 py-8 font-semibold text-lg">Chưa có thành tích nào ở mục này.</p>
       ) : (
         <div className="max-h-[45vh] overflow-y-auto pr-2 -mr-2">
             <ol className="space-y-3">
@@ -857,7 +1067,8 @@ const Leaderboard: React.FC<{ scores: ScoreRecord[]; currentRecordId: string | n
                     </div>
                 </div>
                 <div className="text-right">
-                    <p className="text-2xl font-extrabold text-sky-700">{score.correct}/{score.total}</p>
+                    <p className="text-2xl font-extrabold text-indigo-700">{score.correct}/{score.total}</p>
+                     {(score.difficulty === 'speaking' || score.difficulty === 'communication') && score.total > 0 && <p className="text-xs font-semibold text-slate-500">Điểm TB: {((score.correct / score.total) * 10).toFixed(1)}</p>}
                 </div>
                 </li>
             ))}
@@ -953,107 +1164,650 @@ const ContributeWordModal: React.FC<{ onContribute: (newWord: PracticeWord) => v
   );
 };
 
+// =================================================================
+// COMPONENTS: PRONUNCIATION PRACTICE
+// =================================================================
+const PronunciationSetup: React.FC<{ onStart: (numQuestions: number) => void; onBack: () => void; onViewLeaderboard: () => void; }> = ({ onStart, onBack, onViewLeaderboard }) => {
+    const [numQuestions, setNumQuestions] = useState<number>(10);
+    const availableQuestionCounts = [6, 10, 20, 30, 50];
+
+    return (
+        <div className="bg-white/80 backdrop-blur-sm rounded-3xl shadow-2xl p-6 md:p-8 animate-fade-in">
+            <div className="flex justify-between items-start mb-6">
+                 <div>
+                    <button onClick={onBack} className="flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:underline mb-2"><BackIcon className="w-4 h-4" /> Về menu chính</button>
+                    <h2 className="text-2xl font-bold text-slate-800">Luyện Nói L/N</h2>
+                </div>
+            </div>
+            <div className="space-y-4">
+                 <div className="animate-fade-in pt-4">
+                    <h3 className="font-bold text-slate-700 mb-3 text-lg">Chọn số câu:</h3>
+                    <div className="flex flex-wrap gap-3">
+                        {availableQuestionCounts.map(count => (
+                            <button key={count} onClick={() => setNumQuestions(count)} className={`px-5 py-2 rounded-full font-bold transition-all transform hover:scale-105 ${numQuestions === count ? 'bg-pink-600 text-white shadow-md' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`}>{count} câu</button>
+                        ))}
+                    </div>
+                </div>
+            </div>
+            <div className="mt-8 flex flex-col sm:flex-row gap-4">
+                <button onClick={() => onStart(numQuestions)} className="w-full flex-1 py-4 px-6 bg-rose-500 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-rose-500 transition-all transform hover:scale-105">
+                    Bắt đầu
+                </button>
+                <button
+                    onClick={onViewLeaderboard}
+                    className="w-full sm:w-auto py-4 px-6 bg-white text-rose-700 rounded-xl shadow-md border-2 border-rose-200 hover:bg-rose-100 transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 font-bold text-lg"
+                >
+                    Bảng xếp hạng
+                </button>
+            </div>
+        </div>
+    );
+};
+
+const PronunciationPractice: React.FC<{
+    word: PracticeWord;
+    isLoading: boolean;
+    isRecording: boolean;
+    isSpeaking: boolean;
+    result: { score: number; feedback: string; transcription: string; } | null;
+    onStartRecording: () => void;
+    onStopRecording: () => void;
+    onNext: () => void;
+    onTryAgain: () => void;
+    onBack: () => void;
+    onSpeak: (text: string) => void;
+    isLastWord: boolean;
+}> = ({ word, isLoading, isRecording, isSpeaking, result, onStartRecording, onStopRecording, onNext, onTryAgain, onBack, onSpeak, isLastWord }) => {
+    const getStatusText = () => {
+        if (isLoading && result?.score === -1) return "AI đang phân tích...";
+        if (isRecording) return "Đang ghi âm... (nói xong hãy bấm lại)";
+        if (result) return "Nhấn 'Tiếp theo' hoặc 'Thử lại'";
+        return "Nhấn để bắt đầu đọc";
+    };
+
+    return (
+        <div className="bg-white/90 rounded-3xl shadow-2xl p-6 md:p-8 animate-fade-in">
+             <button onClick={onBack} className="flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:underline mb-4"><BackIcon className="w-4 h-4" /> Chọn lại</button>
+            
+             {/* Practice View */}
+             {!result && (
+                <div className="animate-fade-in">
+                    <div className="text-center mb-6">
+                        <h3 className="text-xl font-bold text-slate-700">Hãy đọc to và rõ ràng từ này:</h3>
+                        <p className="mt-2 text-slate-600 font-semibold italic">Đọc nhanh, to rõ ràng và dứt khoát.</p>
+                        <p className="mt-4 text-7xl md:text-8xl font-extrabold text-rose-800">{word.word}</p>
+                    </div>
+                    
+                    <div className="flex flex-col items-center gap-4 mt-8">
+                        <button
+                            onClick={isRecording ? onStopRecording : onStartRecording}
+                            disabled={isLoading}
+                            className={`w-32 h-32 rounded-full text-white flex flex-col items-center justify-center shadow-lg transition-all transform hover:scale-110 focus:outline-none focus:ring-4 disabled:scale-100 disabled:cursor-wait ${isRecording ? 'bg-red-500 focus:ring-red-300 animate-pulse' : 'bg-rose-500 focus:ring-rose-300'}`}
+                            aria-label={isRecording ? 'Dừng ghi âm' : 'Bắt đầu ghi âm'}
+                        >
+                            <MicrophoneIcon className="w-14 h-14" />
+                        </button>
+                        <p className="font-bold text-slate-700 text-lg">{getStatusText()}</p>
+                    </div>
+                </div>
+             )}
+
+            {/* Result View */}
+            {result && (
+                <div className="animate-fade-in">
+                    <h2 className="text-3xl font-extrabold text-rose-800 text-center mb-4">Kết quả</h2>
+                     <div className="text-center mb-6 flex items-center justify-center gap-4">
+                        <div>
+                            <p className="text-lg text-slate-600">Từ cần đọc:</p>
+                            <p className="text-6xl font-black text-rose-600">{word.word}</p>
+                        </div>
+                        <button onClick={() => onSpeak(word.word)} disabled={isSpeaking} className="w-16 h-16 rounded-full bg-yellow-400 text-yellow-900 flex items-center justify-center shadow-lg transition-transform transform hover:scale-110 focus:outline-none focus:ring-4 focus:ring-yellow-300 disabled:bg-yellow-300 disabled:cursor-wait" aria-label="Nghe lại từ">
+                           <SpeakerIcon className={`w-8 h-8 ${isSpeaking ? 'animate-pulse' : ''}`} />
+                        </button>
+                    </div>
+                    <div className="space-y-4">
+                        <div>
+                            <h3 className="font-bold text-slate-700 text-lg mb-2">Em đã đọc:</h3>
+                            <p className="bg-sky-100 p-4 rounded-xl text-sky-900 text-2xl font-bold shadow-inner text-center">{result.transcription || "(Không nhận diện được giọng nói)"}</p>
+                        </div>
+                        {isLoading && result.score === -1 ? (
+                             <div className="text-center p-4">
+                                <p className="text-lg font-semibold text-slate-600 animate-pulse">AI đang chấm điểm...</p>
+                             </div>
+                        ) : (
+                            <>
+                                <div>
+                                    <h3 className="font-bold text-slate-700 text-lg mb-2">Điểm của em:</h3>
+                                    <p className="text-5xl font-black text-rose-600 text-center">{result.score}<span className="text-3xl text-slate-500">/10</span></p>
+                                </div>
+                                <div>
+                                    <h3 className="font-bold text-slate-700 text-lg mb-2">Nhận xét từ AI:</h3>
+                                    <p className="bg-rose-100/70 p-4 rounded-xl text-rose-900 font-medium shadow-inner">{result.feedback}</p>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                     <div className="mt-8 flex flex-col sm:flex-row gap-4">
+                        <button onClick={onTryAgain} disabled={isLoading} className="w-full sm:w-auto flex-1 py-4 px-6 bg-white text-rose-700 rounded-xl shadow-md border-2 border-rose-200 hover:bg-rose-100 transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 font-bold text-lg disabled:bg-slate-200 disabled:cursor-not-allowed">
+                            Thử lại
+                        </button>
+                        <button onClick={onNext} disabled={isLoading} className="w-full sm:w-auto flex-1 py-4 px-6 bg-rose-500 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-rose-600 transition-all transform hover:scale-105 disabled:bg-slate-400 disabled:cursor-not-allowed">
+                            {isLastWord ? 'Xem kết quả' : 'Từ tiếp theo'}
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
+const PronunciationResults: React.FC<{
+    score: { correct: number; total: number; };
+    onPlayAgain: () => void;
+    onBackToMenu: () => void;
+    onViewLeaderboard: () => void;
+}> = ({ score, onPlayAgain, onBackToMenu, onViewLeaderboard }) => {
+    const percentage = score.total > 0 ? Math.round((score.correct / score.total) * 100) : 0;
+    let message = '';
+    if (percentage >= 90) message = 'Xuất sắc! Em phát âm rất chuẩn!';
+    else if (percentage >= 70) message = 'Giỏi lắm! Cố gắng thêm chút nữa nhé!';
+    else if (percentage >= 50) message = 'Khá tốt! Em có thể làm tốt hơn.';
+    else message = 'Cần luyện tập thêm em nhé!';
+
+    return (
+        <div className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl p-8 text-center animate-fade-in relative overflow-hidden">
+            <StarIcon className="absolute -top-4 -left-4 w-24 h-24 text-yellow-300/50 transform rotate-12" />
+            <StarIcon className="absolute -bottom-6 -right-5 w-24 h-24 text-yellow-300/50 transform -rotate-12" />
+            <h2 className="text-4xl font-extrabold text-rose-800">Hoàn thành!</h2>
+            <p className="text-xl text-slate-600 mt-2 font-semibold">{message}</p>
+            <div className="my-8">
+                <p className="text-2xl text-slate-700 font-bold">Kết quả của em:</p>
+                <p className="text-7xl font-extrabold text-rose-600 my-2">{score.correct} / {score.total}</p>
+                <p className="text-slate-600 font-semibold">(Số từ phát âm tốt - điểm >= 7) </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-4">
+                <button onClick={onPlayAgain} className="w-full py-4 px-6 bg-rose-500 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-rose-500 transition-all transform hover:scale-105">Chơi lại</button>
+                <button onClick={onViewLeaderboard} className="w-full py-4 px-6 bg-white text-rose-700 rounded-xl shadow-md border-2 border-rose-200 hover:bg-rose-100 transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 font-bold text-lg">Bảng xếp hạng</button>
+            </div>
+            <button onClick={onBackToMenu} className="mt-4 text-sm font-semibold text-indigo-600 hover:underline">Về menu chính</button>
+        </div>
+    );
+};
+
+
+// =================================================================
+// COMPONENTS: COMMUNICATION PRACTICE (NEW)
+// =================================================================
+const CommunicationSetup: React.FC<{ onStart: (numQuestions: number) => void; onBack: () => void; onViewLeaderboard: () => void; }> = ({ onStart, onBack, onViewLeaderboard }) => {
+    const [numQuestions, setNumQuestions] = useState<number>(10);
+    const availableQuestionCounts = [5, 10, 15, 20];
+
+    return (
+        <div className="bg-white/80 backdrop-blur-sm rounded-3xl shadow-2xl p-6 md:p-8 animate-fade-in">
+            <div className="flex justify-between items-start mb-6">
+                 <div>
+                    <button onClick={onBack} className="flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:underline mb-2"><BackIcon className="w-4 h-4" /> Về menu chính</button>
+                    <h2 className="text-2xl font-bold text-slate-800">Luyện Giao tiếp</h2>
+                </div>
+            </div>
+            <div className="space-y-4">
+                 <div className="animate-fade-in pt-4">
+                    <h3 className="font-bold text-slate-700 mb-3 text-lg">Chọn số câu đố:</h3>
+                    <div className="flex flex-wrap gap-3">
+                        {availableQuestionCounts.map(count => (
+                            <button key={count} onClick={() => setNumQuestions(count)} className={`px-5 py-2 rounded-full font-bold transition-all transform hover:scale-105 ${numQuestions === count ? 'bg-amber-600 text-white shadow-md' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`}>{count} câu</button>
+                        ))}
+                    </div>
+                </div>
+            </div>
+            <div className="mt-8 flex flex-col sm:flex-row gap-4">
+                <button onClick={() => onStart(numQuestions)} className="w-full flex-1 py-4 px-6 bg-rose-500 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-rose-500 transition-all transform hover:scale-105">
+                    Bắt đầu
+                </button>
+                <button
+                    onClick={onViewLeaderboard}
+                    className="w-full sm:w-auto py-4 px-6 bg-white text-rose-700 rounded-xl shadow-md border-2 border-rose-200 hover:bg-rose-100 transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 font-bold text-lg"
+                >
+                    Bảng xếp hạng
+                </button>
+            </div>
+        </div>
+    );
+};
+
+const CommunicationPractice: React.FC<{
+    question: CommunicationQuestion;
+    isLoading: boolean;
+    isRecording: boolean;
+    isSpeaking: boolean;
+    result: { isCorrect: boolean; feedback: string; transcription: string; } | null;
+    onStartRecording: () => void;
+    onStopRecording: () => void;
+    onNext: () => void;
+    onTryAgain: () => void;
+    onBack: () => void;
+    isLastWord: boolean;
+    onSpeak: (text: string) => void;
+    voices: SpeechSynthesisVoice[];
+    selectedVoiceURI: string | null;
+    onVoiceChange: (uri: string) => void;
+}> = ({ question, isLoading, isRecording, isSpeaking, result, onStartRecording, onStopRecording, onNext, onTryAgain, onBack, isLastWord, onSpeak, voices, selectedVoiceURI, onVoiceChange }) => {
+    
+    const getStatusText = () => {
+        if (isSpeaking) return "Đang đọc câu đố...";
+        if (isLoading) return "AI đang chấm điểm...";
+        if (isRecording) return "Đang ghi âm... (nói xong hãy bấm lại)";
+        if (result) return "Nhấn 'Tiếp theo' hoặc 'Thử lại'";
+        return "Nhấn mic để trả lời";
+    };
+
+    const speakHint = useCallback(() => {
+        if (!question || !question.hint) return;
+        onSpeak(question.hint);
+    }, [question, onSpeak]);
+    
+  const microsoftVoices = voices.filter(v => v.name.toLowerCase().includes('microsoft'));
+  const googleVoices = voices.filter(v => v.name.toLowerCase().includes('google') && !v.name.toLowerCase().includes('microsoft'));
+  const otherVoices = voices.filter(v => !v.name.toLowerCase().includes('microsoft') && !v.name.toLowerCase().includes('google'));
+
+    return (
+        <div className="bg-white/90 rounded-3xl shadow-2xl p-6 md:p-8 animate-fade-in">
+             <button onClick={onBack} className="flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:underline mb-4"><BackIcon className="w-4 h-4" /> Chọn lại</button>
+            
+             {/* Practice View */}
+             {!result && (
+                <div className="animate-fade-in">
+                     <div className="text-center mb-6">
+                        <h3 className="text-xl font-bold text-slate-700">Lắng nghe và trả lời câu đố sau:</h3>
+                        <p className="mt-2 text-slate-600 font-semibold italic">Trả lời nhanh, to rõ ràng và dứt khoát.</p>
+                        <div className="mt-4 text-2xl font-semibold text-slate-600 bg-orange-100/50 p-6 rounded-2xl shadow-inner min-h-[10rem] flex items-center justify-center">
+                            <p className="italic">Bấm vào loa bên dưới để nghe câu đố nhé!</p>
+                        </div>
+                    </div>
+
+                    <div className="mt-4 w-full max-w-lg mx-auto">
+                      <div className="flex flex-col sm:flex-row justify-center items-center gap-4">
+                          <button onClick={speakHint} disabled={isSpeaking} className="p-2 rounded-full bg-yellow-400 text-yellow-900 flex items-center justify-center shadow-lg transition-transform transform hover:scale-110 focus:outline-none focus:ring-4 focus:ring-yellow-300 disabled:bg-yellow-300 disabled:cursor-wait disabled:scale-100" aria-label="Nghe lại gợi ý">
+                            <SpeakerIcon className={`w-6 h-6 ${isSpeaking ? 'animate-pulse' : ''}`} />
+                          </button>
+                          <div>
+                              <label htmlFor="voice-select-comm" className="text-sm text-slate-600 mr-2 font-bold">Giọng đọc:</label>
+                              <select id="voice-select-comm" value={selectedVoiceURI || ''} onChange={(e) => onVoiceChange(e.target.value)} className="rounded-lg border-slate-300 shadow-sm focus:border-indigo-400 focus:ring focus:ring-indigo-300 focus:ring-opacity-50 text-sm py-1.5 px-2 font-semibold" aria-label="Chọn giọng đọc" disabled={voices.length === 0}>
+                                 {voices.length > 0 ? (
+                                    <>
+                                        {microsoftVoices.length > 0 && (
+                                            <optgroup label="Giọng đọc đề xuất (Microsoft)">
+                                                {microsoftVoices.map(voice => (
+                                                    <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>
+                                                ))}
+                                            </optgroup>
+                                        )}
+                                        {googleVoices.length > 0 && (
+                                            <optgroup label="Giọng đọc Google">
+                                                {googleVoices.map(voice => (
+                                                    <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>
+                                                ))}
+                                            </optgroup>
+                                        )}
+                                        {otherVoices.length > 0 && (
+                                            <optgroup label="Giọng đọc khác">
+                                                {otherVoices.map(voice => (
+                                                    <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>
+                                                ))}
+                                            </optgroup>
+                                        )}
+                                    </>
+                                    ) : (
+                                    <option>Đang tải giọng đọc...</option>
+                                    )}
+                              </select>
+                          </div>
+                      </div>
+                    </div>
+                   
+                    <div className="flex flex-col items-center gap-4 mt-8">
+                        <button
+                            onClick={isRecording ? onStopRecording : onStartRecording}
+                            disabled={isLoading || isSpeaking}
+                            className={`w-32 h-32 rounded-full text-white flex flex-col items-center justify-center shadow-lg transition-all transform hover:scale-110 focus:outline-none focus:ring-4 disabled:scale-100 disabled:cursor-wait ${isSpeaking ? 'bg-slate-400 focus:ring-slate-300' : (isRecording ? 'bg-red-500 focus:ring-red-300 animate-pulse' : 'bg-orange-500 focus:ring-orange-300')}`}
+                            aria-label={isRecording ? 'Dừng ghi âm' : 'Bắt đầu ghi âm'}
+                        >
+                            <MicrophoneIcon className="w-14 h-14" />
+                        </button>
+                        <p className="font-bold text-slate-700 text-lg">{getStatusText()}</p>
+                    </div>
+                </div>
+             )}
+
+            {/* Result View */}
+            {result && (
+                <div className="animate-fade-in">
+                    {isLoading ? (
+                        <h2 className="text-3xl font-extrabold text-orange-800 text-center mb-4 animate-pulse">Đang chấm điểm...</h2>
+                    ) : (
+                        <h2 className="text-3xl font-extrabold text-orange-800 text-center mb-4">{result.isCorrect ? "Chính xác!" : "Chưa đúng rồi!"}</h2>
+                    )}
+                    
+                    <div className={`p-4 rounded-xl text-center shadow-inner mb-6 ${
+                        isLoading 
+                        ? 'bg-slate-100 text-slate-800' 
+                        : result.isCorrect 
+                            ? 'bg-green-100 text-green-900' 
+                            : 'bg-red-100 text-red-900'
+                    }`}>
+                         <h3 className="font-bold text-lg mb-2">Nhận xét từ AI:</h3>
+                         <p className="font-semibold text-xl">{result.feedback}</p>
+                    </div>
+                    <div className="space-y-4">
+                        {!isLoading && (
+                            <div>
+                                <h3 className="font-bold text-slate-700 text-lg mb-2">Đáp án đúng là:</h3>
+                                <p className="bg-green-100 p-4 rounded-xl text-green-900 text-4xl font-extrabold shadow-inner text-center">{question.answer}</p>
+                            </div>
+                        )}
+                         <div>
+                            <h3 className="font-bold text-slate-700 text-lg mb-2">Em đã trả lời:</h3>
+                            <p className="bg-sky-100 p-4 rounded-xl text-sky-900 text-2xl font-bold shadow-inner text-center">{result.transcription || "(Không nhận diện được giọng nói)"}</p>
+                        </div>
+                    </div>
+                     <div className="mt-8 flex flex-col sm:flex-row gap-4">
+                        <button onClick={onTryAgain} disabled={isLoading} className="w-full sm:w-auto flex-1 py-4 px-6 bg-white text-orange-700 rounded-xl shadow-md border-2 border-orange-200 hover:bg-orange-100 transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500 font-bold text-lg disabled:bg-slate-200 disabled:cursor-not-allowed">
+                            Thử lại
+                        </button>
+                        <button onClick={onNext} disabled={isLoading} className="w-full sm:w-auto flex-1 py-4 px-6 bg-orange-600 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-orange-700 transition-all transform hover:scale-105 disabled:bg-slate-400 disabled:cursor-not-allowed">
+                            {isLastWord ? 'Xem kết quả' : 'Câu tiếp theo'}
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
+const CommunicationResults: React.FC<{
+    score: { correct: number; total: number; };
+    onPlayAgain: () => void;
+    onBackToMenu: () => void;
+    onViewLeaderboard: () => void;
+}> = ({ score, onPlayAgain, onBackToMenu, onViewLeaderboard }) => {
+    const percentage = score.total > 0 ? Math.round((score.correct / score.total) * 100) : 0;
+    let message = '';
+    if (percentage >= 90) message = 'Tuyệt vời! Em rất thông minh!';
+    else if (percentage >= 70) message = 'Giỏi lắm! Cố gắng thêm chút nữa nhé!';
+    else if (percentage >= 50) message = 'Khá tốt! Em có thể làm tốt hơn.';
+    else message = 'Cần luyện tập thêm em nhé!';
+
+    return (
+        <div className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl p-8 text-center animate-fade-in relative overflow-hidden">
+            <StarIcon className="absolute -top-4 -left-4 w-24 h-24 text-yellow-300/50 transform rotate-12" />
+            <StarIcon className="absolute -bottom-6 -right-5 w-24 h-24 text-yellow-300/50 transform -rotate-12" />
+            <h2 className="text-4xl font-extrabold text-orange-800">Hoàn thành!</h2>
+            <p className="text-xl text-slate-600 mt-2 font-semibold">{message}</p>
+            <div className="my-8">
+                <p className="text-2xl text-slate-700 font-bold">Kết quả của em:</p>
+                <p className="text-7xl font-extrabold text-orange-600 my-2">{score.correct} / {score.total}</p>
+                <p className="text-slate-600 font-semibold">(Số câu trả lời đúng) </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-4">
+                <button onClick={onPlayAgain} className="w-full py-4 px-6 bg-orange-600 text-white font-bold text-lg rounded-xl shadow-lg hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 transition-all transform hover:scale-105">Chơi lại</button>
+                <button onClick={onViewLeaderboard} className="w-full py-4 px-6 bg-white text-orange-700 rounded-xl shadow-md border-2 border-orange-200 hover:bg-orange-100 transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500 font-bold text-lg">Bảng xếp hạng</button>
+            </div>
+            <button onClick={onBackToMenu} className="mt-4 text-sm font-semibold text-indigo-600 hover:underline">Về menu chính</button>
+        </div>
+    );
+};
+
 
 // =================================================================
 // COMPONENT: App (from App.tsx)
 // =================================================================
+
+// Speech Recognition setup - DEPRECATED for communication game, kept for potential fallback.
+const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+const recognition = SpeechRecognition ? new SpeechRecognition() : null;
+
+// Helper function to convert Blob to Base64
+const blobToBase64 = (blob: Blob): Promise<string> => {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+            const base64data = reader.result as string;
+            // remove the "data:mime/type;base64," prefix
+            resolve(base64data.split(',')[1]);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+    });
+};
+
 const App: React.FC = () => {
-  const [gameState, setGameState] = useState<'login' | 'setup' | 'playing' | 'finished' | 'leaderboard'>('login');
+  const [gameState, setGameState] = useState<'login' | 'menu' | 'listening_setup' | 'listening_playing' | 'listening_finished' | 'leaderboard' | 'pronunciation_setup' | 'pronunciation_playing' | 'pronunciation_finished' | 'communication_setup' | 'communication_playing' | 'communication_finished'>('login');
   const [currentPlayer, setCurrentPlayer] = useState<string | null>(null);
-  const [sessionData, setSessionData] = useState<{ words: PracticeWord[]; difficulty: Difficulty; gameMode: GameMode; totalQuestions: number; } | null>(null);
+  
+  // Listening game state
+  const [sessionData, setSessionData] = useState<{ words: PracticeWord[]; difficulty: 'easy' | 'hard'; gameMode: GameMode; totalQuestions: number; } | null>(null);
   const [currentWordIndex, setCurrentWordIndex] = useState(0);
   const [score, setScore] = useState({ correct: 0, total: 0 });
-  const [speechRate, setSpeechRate] = useState(0.8);
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [selectedVoiceURI, setSelectedVoiceURI] = useState<string | null>(null);
+  const [isSpeakingTTS, setIsSpeakingTTS] = useState(false);
   const [isContributeModalOpen, setIsContributeModalOpen] = useState(false);
-  const [userWords, setUserWords] = useState<PracticeWord[]>([]);
   const [leaderboard, setLeaderboard] = useState<ScoreRecord[]>([]);
   const [lastGameId, setLastGameId] = useState<string | null>(null);
   const [gameStartTime, setGameStartTime] = useState<number | null>(null);
   const [elapsedTime, setElapsedTime] = useState(0);
+  const [leaderboardReturnState, setLeaderboardReturnState] = useState<'listening_setup' | 'pronunciation_setup' | 'communication_setup' | 'menu'>('menu');
+  const [userWords, setUserWords] = useState<PracticeWord[]>([]);
+
+  // Browser TTS state
+  const [browserVoices, setBrowserVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedBrowserVoiceURI, setSelectedBrowserVoiceURI] = useState<string | null>(null);
+  const [speechRate, setSpeechRate] = useState(0.8);
+
+  // Pronunciation game state
+  const [pronunciationGameStartTime, setPronunciationGameStartTime] = useState<number | null>(null);
+  const [pronunciationGameState, setPronunciationGameState] = useState({
+      sessionWords: [] as PracticeWord[],
+      currentIndex: 0,
+      isRecording: false,
+      isLoadingAnalysis: false,
+      currentWordResult: null as { score: number; feedback: string; transcription: string; isCorrect: boolean; } | null,
+  });
+  const [pronunciationScore, setPronunciationScore] = useState({ correct: 0, total: 0 });
+  
+  // Communication game state
+  const [communicationGameStartTime, setCommunicationGameStartTime] = useState<number | null>(null);
+  const [communicationGameState, setCommunicationGameState] = useState({
+    sessionWords: [] as CommunicationQuestion[],
+    currentIndex: 0,
+    isRecording: false,
+    isLoadingAnalysis: false, // Changed from isLoadingEvaluation
+    currentResult: null as { isCorrect: boolean; feedback: string; transcription: string; } | null,
+  });
+  const [communicationScore, setCommunicationScore] = useState({ correct: 0, total: 0 });
+  
+  // Refs to stabilize TTS callback and recording
+  const browserVoicesRef = useRef(browserVoices);
+  const selectedBrowserVoiceURIRef = useRef(selectedBrowserVoiceURI);
+  const outputAudioContextRef = useRef<AudioContext | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+
+  useEffect(() => {
+    browserVoicesRef.current = browserVoices;
+  }, [browserVoices]);
+  useEffect(() => {
+    selectedBrowserVoiceURIRef.current = selectedBrowserVoiceURI;
+  }, [selectedBrowserVoiceURI]);
+
+  const handleSpeakWithBrowser = useCallback((textToSpeak: string, isHardMode = false) => {
+    if (typeof window.speechSynthesis === 'undefined') {
+        alert('Trình duyệt của bạn không hỗ trợ tính năng này.');
+        return;
+    }
+    window.speechSynthesis.cancel();
+    
+    setIsSpeakingTTS(true);
+    const utterance = new SpeechSynthesisUtterance(textToSpeak);
+    utterance.lang = 'vi-VN';
+    utterance.rate = isHardMode ? 1.0 : speechRate;
+    
+    const selectedURI = selectedBrowserVoiceURIRef.current;
+    if (selectedURI) {
+        const voices = browserVoicesRef.current;
+        const voice = voices.find(v => v.voiceURI === selectedURI);
+        if (voice) {
+            utterance.voice = voice;
+        }
+    }
+
+    utterance.onend = () => setIsSpeakingTTS(false);
+    utterance.onerror = (e) => {
+        console.error("Speech synthesis error:", e);
+        setIsSpeakingTTS(false);
+    };
+    window.speechSynthesis.speak(utterance);
+  }, [speechRate]);
+
+  const handleSpeakWithGemini = useCallback(async (textToSpeak: string) => {
+    if (!outputAudioContextRef.current) {
+        console.error("AudioContext not initialized.");
+        handleSpeakWithBrowser(textToSpeak); // Fallback if context fails
+        return;
+    }
+    if (isSpeakingTTS) return;
+
+    setIsSpeakingTTS(true);
+    try {
+        const response = await ai.models.generateContent({
+            model: "gemini-2.5-flash-preview-tts",
+            contents: [{ parts: [{ text: textToSpeak }] }],
+            config: {
+                responseModalities: [Modality.AUDIO],
+                speechConfig: {
+                    voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: 'Kore' },
+                    },
+                },
+            },
+        });
+
+        const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+        if (base64Audio) {
+            const audioContext = outputAudioContextRef.current;
+            if (audioContext.state === 'suspended') {
+                await audioContext.resume();
+            }
+            const audioBuffer = await decodeAudioData(
+                decode(base64Audio),
+                audioContext,
+                24000,
+                1,
+            );
+            const source = audioContext.createBufferSource();
+            source.buffer = audioBuffer;
+            source.connect(audioContext.destination);
+            source.start();
+            source.onended = () => {
+                setIsSpeakingTTS(false);
+            };
+        } else {
+            console.warn("Gemini TTS did not return audio data.");
+            setIsSpeakingTTS(false);
+            handleSpeakWithBrowser(textToSpeak); // Fallback if no audio data
+        }
+    } catch (error) {
+        console.error("Error with Gemini TTS, falling back to browser speech:", error);
+        handleSpeakWithBrowser(textToSpeak);
+    }
+  }, [isSpeakingTTS, handleSpeakWithBrowser]);
 
   useEffect(() => {
     try {
       const savedUserWords = localStorage.getItem('ln_practice_user_words');
       if (savedUserWords) setUserWords(JSON.parse(savedUserWords));
-      const savedLeaderboard = localStorage.getItem('ln_practice_leaderboard');
+      const savedLeaderboard = localStorage.getItem('ln_practice_leaderboard_unified');
       if (savedLeaderboard) setLeaderboard(JSON.parse(savedLeaderboard));
       const savedPlayer = localStorage.getItem('ln_practice_current_player');
       if(savedPlayer) {
         setCurrentPlayer(savedPlayer);
-        setGameState('setup');
+        setGameState('menu');
       }
     } catch (error) {
         console.error("Failed to load data from localStorage", error);
     }
   }, []);
-
+  
   useEffect(() => {
-    let timer: number | undefined;
-    if (gameState === 'playing' && gameStartTime) {
-      timer = window.setInterval(() => setElapsedTime(Math.floor((Date.now() - gameStartTime) / 1000)), 1000);
+    if (typeof window !== 'undefined' && !outputAudioContextRef.current) {
+        outputAudioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 });
     }
-    return () => { if (timer) clearInterval(timer); };
-  }, [gameState, gameStartTime]);
-
+  }, []);
+  
   useEffect(() => {
     const loadVoices = () => {
       if (typeof window.speechSynthesis === 'undefined') return;
       const availableVoices = window.speechSynthesis.getVoices();
       if (!availableVoices || availableVoices.length === 0) return;
-      let vietnameseVoices = availableVoices.filter(voice => voice.lang === 'vi-VN');
+      
+      const vietnameseVoices = availableVoices.filter(voice => voice.lang === 'vi-VN');
       
       if (vietnameseVoices.length > 0) {
         vietnameseVoices.sort((a, b) => {
-            const aName = a.name.toLowerCase(), bName = b.name.toLowerCase();
-            const aIsMs = aName.includes('microsoft'), bIsMs = bName.includes('microsoft');
+            const aName = a.name.toLowerCase();
+            const bName = b.name.toLowerCase();
+            const aIsMs = aName.includes('microsoft');
+            const bIsMs = bName.includes('microsoft');
             if (aIsMs !== bIsMs) return aIsMs ? -1 : 1;
-            const aIsGoogle = aName.includes('google'), bIsGoogle = bName.includes('google');
+            const aIsGoogle = aName.includes('google');
+            const bIsGoogle = bName.includes('google');
             if (aIsGoogle !== bIsGoogle) return aIsGoogle ? -1 : 1;
             return aName.localeCompare(bName);
         });
-        setVoices(vietnameseVoices);
+
+        setBrowserVoices(vietnameseVoices);
         const savedVoiceURI = localStorage.getItem('ln_practice_voice_uri');
+        
         if (savedVoiceURI && vietnameseVoices.some(v => v.voiceURI === savedVoiceURI)) {
-            setSelectedVoiceURI(savedVoiceURI);
+            setSelectedBrowserVoiceURI(savedVoiceURI);
         } else {
-            const hoaiMyVoice = vietnameseVoices.find(v => v.name.includes('HoaiMy'));
-            const namMinhVoice = vietnameseVoices.find(v => v.name.includes('NamMinh'));
-            let defaultVoice = hoaiMyVoice || namMinhVoice || vietnameseVoices[0];
+            const defaultVoice = vietnameseVoices.find(v => v.name.includes('HoaiMy')) || vietnameseVoices.find(v => v.name.includes('NamMinh')) || vietnameseVoices[0];
             if (defaultVoice) {
-                setSelectedVoiceURI(defaultVoice.voiceURI);
-                localStorage.setItem('ln_practice_voice_uri', defaultVoice.voiceURI);
+                const defaultVoiceURI = defaultVoice.voiceURI;
+                setSelectedBrowserVoiceURI(defaultVoiceURI);
+                localStorage.setItem('ln_practice_voice_uri', defaultVoiceURI);
             }
         }
       }
     };
     loadVoices();
-    if (window.speechSynthesis.onvoiceschanged !== undefined) window.speechSynthesis.onvoiceschanged = loadVoices;
+    if (window.speechSynthesis.onvoiceschanged !== undefined) {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
     return () => { if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = null; }
   }, []);
-  
-  const handleVoiceChange = (uri: string) => {
-    setSelectedVoiceURI(uri);
-    localStorage.setItem('ln_practice_voice_uri', uri);
-  };
+
+
+  useEffect(() => {
+    let timer: number | undefined;
+    if (gameState === 'listening_playing' && gameStartTime) {
+      timer = window.setInterval(() => setElapsedTime(Math.floor((Date.now() - gameStartTime) / 1000)), 1000);
+    }
+    return () => { if (timer) clearInterval(timer); };
+  }, [gameState, gameStartTime]);
 
   const handleLogin = (name: string) => {
     const trimmedName = name.trim();
     if(trimmedName) {
         setCurrentPlayer(trimmedName);
         localStorage.setItem('ln_practice_current_player', trimmedName);
-        setGameState('setup');
+        setGameState('menu');
     }
   };
-  
   const handleLogout = () => {
     setCurrentPlayer(null);
     localStorage.removeItem('ln_practice_current_player');
     setGameState('login');
   };
-
-  const handleStartGame = useCallback((selectedDifficulty: Difficulty, numQuestions: number) => {
+  const handleStartGame = useCallback((selectedDifficulty: 'easy' | 'hard', numQuestions: number) => {
     const wordPool = WORD_LIST;
     const shuffled = [...wordPool].sort(() => Math.random() - 0.5);
     const wordsForSession = numQuestions > 0 ? shuffled.slice(0, numQuestions) : shuffled;
@@ -1063,10 +1817,9 @@ const App: React.FC = () => {
     setScore({ correct: 0, total: 0 });
     setGameStartTime(Date.now());
     setElapsedTime(0);
-    setGameState('playing');
+    setGameState('listening_playing');
   }, []);
-  
-  const saveScore = useCallback(() => {
+  const saveListeningScore = useCallback(() => {
     if (!currentPlayer || !sessionData || !gameStartTime) return;
     const duration = Math.round((Date.now() - gameStartTime) / 1000);
     const newRecord: ScoreRecord = {
@@ -1088,8 +1841,54 @@ const App: React.FC = () => {
         return a.timestamp - b.timestamp;
       });
     setLeaderboard(updatedLeaderboard);
-    localStorage.setItem('ln_practice_leaderboard', JSON.stringify(updatedLeaderboard));
+    localStorage.setItem('ln_practice_leaderboard_unified', JSON.stringify(updatedLeaderboard));
   }, [currentPlayer, score, sessionData, leaderboard, gameStartTime]);
+  const savePronunciationScore = useCallback(() => {
+    if (!currentPlayer || !pronunciationGameStartTime) return;
+    const duration = Math.round((Date.now() - pronunciationGameStartTime) / 1000);
+    const newRecord: ScoreRecord = {
+        id: `${Date.now()}-${currentPlayer}-speaking`,
+        playerName: currentPlayer,
+        correct: pronunciationScore.correct,
+        total: pronunciationScore.total,
+        difficulty: 'speaking',
+        timestamp: Date.now(),
+        duration: duration,
+    };
+     setLastGameId(newRecord.id);
+     const updatedLeaderboard = [...leaderboard, newRecord].sort((a, b) => {
+        const scoreA = a.total > 0 ? a.correct / a.total : 0;
+        const scoreB = b.total > 0 ? b.correct / b.total : 0;
+        if (scoreB !== scoreA) return scoreB - scoreA;
+        if (a.duration !== b.duration) return a.duration - b.duration;
+        return a.timestamp - b.timestamp;
+      });
+    setLeaderboard(updatedLeaderboard);
+    localStorage.setItem('ln_practice_leaderboard_unified', JSON.stringify(updatedLeaderboard));
+  }, [currentPlayer, pronunciationScore, leaderboard, pronunciationGameStartTime]);
+  const saveCommunicationScore = useCallback(() => {
+    if (!currentPlayer || !communicationGameStartTime) return;
+    const duration = Math.round((Date.now() - communicationGameStartTime) / 1000);
+    const newRecord: ScoreRecord = {
+        id: `${Date.now()}-${currentPlayer}-communication`,
+        playerName: currentPlayer,
+        correct: communicationScore.correct,
+        total: communicationScore.total,
+        difficulty: 'communication',
+        timestamp: Date.now(),
+        duration: duration,
+    };
+     setLastGameId(newRecord.id);
+     const updatedLeaderboard = [...leaderboard, newRecord].sort((a, b) => {
+        const scoreA = a.total > 0 ? a.correct / a.total : 0;
+        const scoreB = b.total > 0 ? b.correct / b.total : 0;
+        if (scoreB !== scoreA) return scoreB - scoreA;
+        if (a.duration !== b.duration) return a.duration - b.duration;
+        return a.timestamp - b.timestamp;
+      });
+    setLeaderboard(updatedLeaderboard);
+    localStorage.setItem('ln_practice_leaderboard_unified', JSON.stringify(updatedLeaderboard));
+  }, [currentPlayer, communicationScore, leaderboard, communicationGameStartTime]);
 
   const handleCorrectAnswer = () => setScore(prev => ({ correct: prev.correct + 1, total: prev.total + 1 }));
   const handleIncorrectAnswer = () => setScore(prev => ({ ...prev, total: prev.total + 1 }));
@@ -1098,17 +1897,26 @@ const App: React.FC = () => {
     if (sessionData && currentWordIndex < sessionData.words.length - 1) {
       setCurrentWordIndex(prev => prev + 1);
     } else {
-      saveScore();
-      setGameState('finished');
+      saveListeningScore();
+      setGameState('listening_finished');
     }
   };
-
   const handlePlayAgain = () => {
-    setGameState('setup');
+    setGameState('listening_setup');
     setSessionData(null);
   };
-  
-  const handleViewLeaderboard = () => setGameState('leaderboard');
+  const handleViewLeaderboard = (returnState: 'listening_setup' | 'pronunciation_setup' | 'communication_setup') => {
+      setLeaderboardReturnState(returnState);
+      setGameState('leaderboard');
+  };
+  const handleClearLeaderboard = () => {
+    if (window.confirm("Bạn có chắc chắn muốn xóa tất cả thành tích không? Hành động này không thể hoàn tác.")) {
+        setLeaderboard([]);
+        localStorage.removeItem('ln_practice_leaderboard_unified');
+        setLastGameId(null);
+        setGameState('menu');
+    }
+  };
   
   const handleContributeWord = (newWord: PracticeWord) => {
     const combinedWordList = [...WORD_LIST, ...userWords];
@@ -1119,67 +1927,340 @@ const App: React.FC = () => {
     }
   };
 
-  const handleClearLeaderboard = () => {
-    if (window.confirm("Bạn có chắc chắn muốn xóa tất cả thành tích không? Hành động này không thể hoàn tác.")) {
-        setLeaderboard([]);
-        localStorage.removeItem('ln_practice_leaderboard');
-        setLastGameId(null);
-        handlePlayAgain();
+  // --- Gemini AI Functions ---
+    const analyzePronunciation = async (originalWord: string, audioBase64: string, mimeType: string) => {
+      const textPart = { text: `Bạn là một chuyên gia phân tích phát âm tiếng Việt, đang giúp một em bé 5-7 tuổi luyện phát âm L/N. Nhiệm vụ của bạn là nghe file âm thanh đính kèm và đánh giá.
+
+    Từ đúng cần đọc là: "${originalWord}"
+
+    Nhiệm vụ của bạn:
+    1.  **Phân tích âm thanh** và ghi lại chính xác những gì em bé đã đọc (transcription). Đừng tự động sửa lỗi L/N. Hãy ghi lại đúng những gì em bé phát âm.
+    2.  Dựa trên phân tích, **chấm điểm** phát âm trên thang 10.
+    3.  **Đưa ra nhận xét** CỰC NGẮN (dưới 15 từ), giọng văn vui vẻ, khích lệ và phù hợp với trẻ em.
+
+    **Quy tắc chấm điểm và nhận xét:**
+    -   **Phát âm đúng hoàn toàn (âm đầu, vần, thanh điệu):** Điểm 9-10. Khen em bé thật nhiều! Ví dụ: "Tuyệt vời! Em phát âm chuẩn quá!".
+    -   **Sai âm đầu L/N nhưng đúng vần/thanh:** Điểm 4-6. Nhẹ nhàng chỉ ra lỗi sai. Ví dụ: "Gần đúng rồi! Hình như em đọc nhầm chữ '${originalWord.charAt(0)}' thành chữ khác đó."
+    -   **Sai các lỗi khác (vần, thanh điệu):** Điểm 3-7 tùy mức độ. Nhận xét chung chung. Ví dụ: "Ồ, chưa đúng rồi. Em nghe lại và thử lại nhé!".
+    -   **Không nghe rõ hoặc nói từ khác:** Điểm 0-2. Báo rằng không nghe rõ. Ví dụ: "Ôi, AI không nghe rõ em đọc. Em thử lại to hơn nhé!".
+
+    Chỉ trả lời bằng JSON theo định dạng sau, không thêm bất cứ giải thích nào khác:
+    {
+      "score": number,
+      "feedback": "Một câu nhận xét ngắn gọn.",
+      "transcription": "Nội dung em bé đã đọc."
+    }` };
+    const audioPart = { inlineData: { data: audioBase64, mimeType: mimeType } };
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-pro',
+            contents: { parts: [textPart, audioPart] },
+            config: { responseMimeType: 'application/json' }
+        });
+        return JSON.parse(response.text.trim());
+    } catch (error) {
+        console.error("Error analyzing pronunciation with Gemini:", error);
+        return { score: 0, feedback: "AI gặp lỗi khi phân tích. Vui lòng thử lại.", transcription: "(Lỗi)" };
     }
+  };
+
+  const evaluateCommunicationResponse = async (correctAnswer: string, audioBase64: string, mimeType: string) => {
+    const textPart = { text: `Bạn là một AI trợ lý vui tính giúp một em bé 5-7 tuổi người Việt luyện tập giao tiếp và phát âm L/N.
+
+    Đáp án đúng của câu đố là: "${correctAnswer}"
+
+    Bạn sẽ nhận được một file âm thanh câu trả lời của em bé. Nhiệm vụ của bạn là:
+    1.  **Ghi âm (transcribe):** Nghe kỹ file âm thanh và ghi lại chính xác những gì em bé nói. **Quan trọng:** Không tự động sửa lỗi phát âm L/N. Nếu bé nói "nước nọc", hãy ghi là "nước nọc".
+    2.  **Đánh giá tính đúng đắn:** Dựa vào nội dung đã ghi âm, xác định xem câu trả lời của bé có đúng về mặt ý nghĩa không (chấp nhận các biến thể hợp lý như "cái nón" cho đáp án "nón").
+    3.  **Phân tích phát âm:** Kiểm tra nội dung đã ghi âm xem có lỗi phát âm L/N nào không.
+    4.  **Tạo phản hồi:** Viết một câu nhận xét **CỰC NGẮN** (dưới 20 từ), giọng điệu thân thiện, kết hợp cả hai yếu tố trên.
+        -   Nếu trả lời đúng và phát âm chuẩn: "Chính xác! Em nói '${correctAnswer}' rất rõ ràng!"
+        -   Nếu trả lời đúng nhưng sai L/N: "Đúng rồi! Lần sau em chú ý hơn chữ '${correctAnswer.charAt(0)}' nhé."
+        -   Nếu trả lời sai: "Ồ, chưa đúng rồi. Đáp án là '${correctAnswer}'. Em thử lại nhé!"
+        -   Nếu không nghe rõ: "AI không nghe rõ. Em nói to và gần mic hơn được không?"
+
+    Chỉ trả lời bằng JSON theo định dạng sau:
+    {
+      "isCorrect": boolean,
+      "feedback": "Câu nhận xét kết hợp của bạn.",
+      "transcription": "Nội dung bạn ghi âm được."
+    }` };
+    const audioPart = { inlineData: { data: audioBase64, mimeType: mimeType } };
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-pro',
+            contents: { parts: [textPart, audioPart] },
+            config: { responseMimeType: 'application/json' }
+        });
+        return JSON.parse(response.text.trim());
+    } catch (e) {
+        console.error("Error evaluating communication response:", e);
+        return { isCorrect: false, feedback: "AI gặp lỗi khi phân tích. Em thử lại nhé!", transcription: "(Lỗi)" };
+    }
+  };
+  
+  const handlePronunciationAudioAnalysis = async (audioBase64: string, mimeType: string) => {
+    const { sessionWords, currentIndex } = pronunciationGameState;
+    const currentWord = sessionWords[currentIndex];
+    if (!currentWord) return;
+
+    setPronunciationGameState(prev => ({
+      ...prev,
+      isLoadingAnalysis: true,
+      currentWordResult: { score: -1, feedback: "Đang phân tích...", transcription: "...", isCorrect: false }
+    }));
+
+    const analysisResult = await analyzePronunciation(currentWord.word, audioBase64, mimeType);
+    const isCorrect = analysisResult.score >= 7;
+
+    if (isCorrect) playCorrectSound(); else playIncorrectSound();
+    setPronunciationScore(prev => ({ correct: prev.correct + (isCorrect ? 1 : 0), total: prev.total + 1 }));
+    setPronunciationGameState(prev => ({ ...prev, isLoadingAnalysis: false, currentWordResult: { ...analysisResult, isCorrect } }));
+  };
+
+  const handleCommunicationAudioAnalysis = async (audioBase64: string, mimeType: string) => {
+    const { sessionWords, currentIndex } = communicationGameState;
+    const currentQuestion = sessionWords[currentIndex];
+    if (!currentQuestion) return;
+
+     setCommunicationGameState(prev => ({ ...prev, isLoadingAnalysis: true, currentResult: { isCorrect: false, feedback: "AI đang chấm điểm...", transcription: "..." } }));
+
+    const evaluationResult = await evaluateCommunicationResponse(currentQuestion.answer, audioBase64, mimeType);
+    if (evaluationResult.isCorrect) playCorrectSound(); else playIncorrectSound();
+
+    setCommunicationScore(prev => ({ correct: prev.correct + (evaluationResult.isCorrect ? 1 : 0), total: prev.total + 1 }));
+    setCommunicationGameState(prev => ({ ...prev, isLoadingAnalysis: false, currentResult: evaluationResult }));
+  };
+  
+  // --- Pronunciation Game Logic ---
+  const handleStartPronunciationGame = (numQuestions: number) => {
+      const shuffled = [...WORD_LIST].sort(() => 0.5 - Math.random());
+      const sessionWords = shuffled.slice(0, numQuestions);
+      setPronunciationGameState({ sessionWords, currentIndex: 0, isRecording: false, isLoadingAnalysis: false, currentWordResult: null });
+      setPronunciationScore({ correct: 0, total: 0 });
+      setPronunciationGameStartTime(Date.now());
+      setGameState('pronunciation_playing');
+  };
+  
+  const handleStartRecording = async () => {
+      const processStream = async (stream: MediaStream) => {
+          mediaRecorderRef.current = new MediaRecorder(stream);
+          audioChunksRef.current = [];
+
+          mediaRecorderRef.current.ondataavailable = (event) => {
+              audioChunksRef.current.push(event.data);
+          };
+
+          mediaRecorderRef.current.onstop = async () => {
+              const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+              stream.getTracks().forEach(track => track.stop()); // Stop mic access
+              if (audioBlob.size === 0) {
+                  console.error("Audio blob is empty.");
+                  if (gameState === 'pronunciation_playing') {
+                      setPronunciationGameState(prev => ({ ...prev, isLoadingAnalysis: false, currentWordResult: { score: 0, feedback: "Không thu được âm thanh. Em thử lại nhé!", transcription: "", isCorrect: false } }));
+                  } else if (gameState === 'communication_playing') {
+                      setCommunicationGameState(prev => ({ ...prev, isLoadingAnalysis: false, currentResult: { isCorrect: false, feedback: "Không thu được âm thanh. Em thử lại nhé!", transcription: "" } }));
+                  }
+                  return;
+              }
+              const audioBase64 = await blobToBase64(audioBlob);
+              if (gameState === 'pronunciation_playing') {
+                  handlePronunciationAudioAnalysis(audioBase64, 'audio/webm');
+              } else if (gameState === 'communication_playing') {
+                  handleCommunicationAudioAnalysis(audioBase64, 'audio/webm');
+              }
+          };
+
+          mediaRecorderRef.current.start();
+          if (gameState === 'pronunciation_playing') {
+              setPronunciationGameState(prev => ({ ...prev, isRecording: true, currentWordResult: null }));
+          } else if (gameState === 'communication_playing') {
+              setCommunicationGameState(prev => ({ ...prev, isRecording: true, currentResult: null }));
+          }
+      };
+
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          try {
+              const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              processStream(stream);
+          } catch (err) {
+              console.error("Error accessing microphone:", err);
+              alert("Không thể truy cập micro. Vui lòng cấp quyền và thử lại.");
+          }
+      } else {
+          alert("Trình duyệt không hỗ trợ ghi âm.");
+      }
+  };
+
+
+  const handleStopRecording = () => {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+          mediaRecorderRef.current.stop();
+          if (gameState === 'pronunciation_playing') {
+              setPronunciationGameState(prev => ({ ...prev, isRecording: false }));
+          } else if (gameState === 'communication_playing') {
+              setCommunicationGameState(prev => ({ ...prev, isRecording: false }));
+          }
+      }
+  };
+
+
+  const handleNextPronunciationWord = () => {
+      if (pronunciationGameState.currentIndex < pronunciationGameState.sessionWords.length - 1) {
+          setPronunciationGameState(prev => ({ ...prev, currentIndex: prev.currentIndex + 1, currentWordResult: null, isLoadingAnalysis: false, isRecording: false }));
+      } else {
+          savePronunciationScore();
+          setGameState('pronunciation_finished');
+      }
+  };
+  const handleTryAgainPronunciation = () => {
+    const { currentWordResult } = pronunciationGameState;
+    if (!currentWordResult) return;
+    setPronunciationScore(prev => ({ correct: prev.correct - (currentWordResult.isCorrect ? 1 : 0), total: prev.total - 1 }));
+    setPronunciationGameState(prev => ({ ...prev, isRecording: false, isLoadingAnalysis: false, currentWordResult: null }));
+  };
+
+  // --- Communication Game Logic ---
+  const handleStartCommunicationGame = (numQuestions: number) => {
+      const shuffled = [...COMMUNICATION_QUESTIONS].sort(() => 0.5 - Math.random());
+      const sessionWords = shuffled.slice(0, numQuestions);
+      setCommunicationGameState({ sessionWords, currentIndex: 0, isRecording: false, isLoadingAnalysis: false, currentResult: null });
+      setCommunicationScore({ correct: 0, total: 0 });
+      setCommunicationGameStartTime(Date.now());
+      setGameState('communication_playing');
+  };
+  const handleNextCommunicationWord = () => {
+      const nextIndex = communicationGameState.currentIndex + 1;
+      if (nextIndex < communicationGameState.sessionWords.length) {
+          setCommunicationGameState(prev => ({ ...prev, currentIndex: nextIndex, currentResult: null, isLoadingAnalysis: false, isRecording: false }));
+      } else {
+          saveCommunicationScore();
+          setGameState('communication_finished');
+      }
+  };
+  const handleTryAgainCommunication = () => {
+      const { currentResult } = communicationGameState;
+      if (!currentResult) return;
+      setCommunicationScore(prev => ({ correct: prev.correct - (currentResult.isCorrect ? 1 : 0), total: prev.total - 1 }));
+      setCommunicationGameState(prev => ({ ...prev, isRecording: false, isLoadingAnalysis: false, currentResult: null }));
   };
   
   const renderGameState = () => {
     switch(gameState) {
         case 'login': return <LoginScreen onLogin={handleLogin} />;
-        case 'setup': return <GameSetup playerName={currentPlayer!} onStartGame={handleStartGame} onLogout={handleLogout} onViewLeaderboard={handleViewLeaderboard} />;
-        case 'playing':
+        case 'menu': return <GameMenu onSelect={(mode) => setGameState(mode === 'listening' ? 'listening_setup' : (mode === 'speaking' ? 'pronunciation_setup' : 'communication_setup'))} />;
+        
+        // Listening Flow
+        case 'listening_setup': return <ListeningGameSetup playerName={currentPlayer!} onStartGame={handleStartGame} onLogout={handleLogout} onViewLeaderboard={() => handleViewLeaderboard('listening_setup')} onBack={() => setGameState('menu')} />;
+        case 'listening_playing':
             if (!sessionData) return null;
             return (
                 <>
                   <div className="flex justify-between items-center mb-6 gap-4">
                        <Scoreboard correct={score.correct} total={score.total} elapsedTime={elapsedTime} />
-                       <button onClick={handlePlayAgain} className="flex items-center gap-2 py-2 px-4 bg-white/70 text-gray-700 rounded-xl shadow-md hover:bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500" aria-label="Quay về màn hình chọn cấp độ">
+                       <button onClick={() => setGameState('listening_setup')} className="flex items-center gap-2 py-2 px-4 bg-white/70 text-gray-700 rounded-xl shadow-md hover:bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500" aria-label="Quay về màn hình chọn cấp độ">
                           <BackIcon className="w-5 h-5" />
                           <span className="font-semibold hidden sm:inline">Quay lại</span>
                        </button>
                   </div>
-                  <WordCard key={currentWordIndex} word={sessionData.words[currentWordIndex]} onCorrect={handleCorrectAnswer} onIncorrect={handleIncorrectAnswer} onNext={handleNextWord} isLastWord={currentWordIndex === sessionData.words.length - 1} difficulty={sessionData.difficulty} speechRate={speechRate} onSpeechRateChange={setSpeechRate} voices={voices} selectedVoiceURI={selectedVoiceURI} onVoiceChange={handleVoiceChange} />
+                  <WordCard 
+                    key={currentWordIndex} 
+                    word={sessionData.words[currentWordIndex]} 
+                    onCorrect={handleCorrectAnswer} 
+                    onIncorrect={handleIncorrectAnswer} 
+                    onNext={handleNextWord} 
+                    isLastWord={currentWordIndex === sessionData.words.length - 1} 
+                    difficulty={sessionData.difficulty} 
+                    isSpeaking={isSpeakingTTS} 
+                    onSpeak={handleSpeakWithBrowser} 
+                    voices={browserVoices} 
+                    selectedVoiceURI={selectedBrowserVoiceURI} 
+                    onVoiceChange={setSelectedBrowserVoiceURI}
+                    speechRate={speechRate}
+                    onSpeechRateChange={setSpeechRate}
+                    />
                 </>
             );
-        case 'finished': return <FinalScore score={score} onPlayAgain={handlePlayAgain} onViewLeaderboard={handleViewLeaderboard} />;
-        case 'leaderboard': return <Leaderboard scores={leaderboard} currentRecordId={lastGameId} onBack={handlePlayAgain} onClearScores={handleClearLeaderboard} />;
+        case 'listening_finished': return <FinalScore score={score} onPlayAgain={() => setGameState('listening_setup')} onViewLeaderboard={() => handleViewLeaderboard('listening_setup')} />;
+        
+        // Pronunciation Flow
+        case 'pronunciation_setup': return <PronunciationSetup onStart={handleStartPronunciationGame} onBack={() => setGameState('menu')} onViewLeaderboard={() => handleViewLeaderboard('pronunciation_setup')} />;
+        case 'pronunciation_playing':
+            return <PronunciationPractice
+                word={pronunciationGameState.sessionWords[pronunciationGameState.currentIndex]}
+                isLoading={pronunciationGameState.isLoadingAnalysis}
+                isRecording={pronunciationGameState.isRecording}
+                isSpeaking={isSpeakingTTS}
+                result={pronunciationGameState.currentWordResult}
+                onStartRecording={handleStartRecording}
+                onStopRecording={handleStopRecording}
+                onNext={handleNextPronunciationWord}
+                onTryAgain={handleTryAgainPronunciation}
+                onBack={() => setGameState('pronunciation_setup')}
+                onSpeak={(text) => handleSpeakWithBrowser(text)}
+                isLastWord={pronunciationGameState.currentIndex === pronunciationGameState.sessionWords.length - 1}
+            />;
+        case 'pronunciation_finished': return <PronunciationResults score={pronunciationScore} onPlayAgain={() => setGameState('pronunciation_setup')} onBackToMenu={() => setGameState('menu')} onViewLeaderboard={() => handleViewLeaderboard('pronunciation_setup')} />;
+        
+        // Communication Flow
+        case 'communication_setup': return <CommunicationSetup onStart={handleStartCommunicationGame} onBack={() => setGameState('menu')} onViewLeaderboard={() => handleViewLeaderboard('communication_setup')} />;
+        case 'communication_playing':
+            const currentCommQuestion = communicationGameState.sessionWords[communicationGameState.currentIndex];
+            if (!currentCommQuestion) return null;
+            return <CommunicationPractice
+                question={currentCommQuestion}
+                isLoading={communicationGameState.isLoadingAnalysis}
+                isRecording={communicationGameState.isRecording}
+                isSpeaking={isSpeakingTTS}
+                result={communicationGameState.currentResult}
+                onStartRecording={handleStartRecording}
+                onStopRecording={handleStopRecording}
+                onNext={handleNextCommunicationWord}
+                onTryAgain={handleTryAgainCommunication}
+                onBack={() => setGameState('communication_setup')}
+                isLastWord={communicationGameState.currentIndex === communicationGameState.sessionWords.length - 1}
+                onSpeak={handleSpeakWithGemini}
+                voices={browserVoices}
+                selectedVoiceURI={selectedBrowserVoiceURI}
+                onVoiceChange={setSelectedBrowserVoiceURI}
+             />;
+        case 'communication_finished': return <CommunicationResults score={communicationScore} onPlayAgain={() => setGameState('communication_setup')} onBackToMenu={() => setGameState('menu')} onViewLeaderboard={() => handleViewLeaderboard('communication_setup')} />;
+
+        // Leaderboard
+        case 'leaderboard': return <Leaderboard scores={leaderboard} currentRecordId={lastGameId} onBack={() => setGameState(leaderboardReturnState)} onClearScores={handleClearLeaderboard} />;
+        
         default: return <LoginScreen onLogin={handleLogin} />;
     }
   }
 
+  const getBgClass = () => {
+    if (gameState.startsWith('listening')) return 'from-blue-200 via-indigo-200 to-purple-300';
+    if (gameState.startsWith('pronunciation')) return 'from-pink-200 via-rose-200 to-red-300';
+    if (gameState.startsWith('communication')) return 'from-amber-200 via-orange-200 to-red-300';
+    // default for login, menu, finished, leaderboard
+    return 'from-yellow-200 via-pink-200 to-purple-300';
+  };
+
   return (
-    <main className="bg-gradient-to-br from-sky-200 to-blue-300 min-h-screen flex flex-col items-center justify-start p-4 pt-12" style={{ backgroundImage: 'radial-gradient(circle at top left, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 20%), radial-gradient(circle at bottom right, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 25%)' }}>
+    <main className={`bg-gradient-to-br ${getBgClass()} min-h-screen flex flex-col items-center justify-start p-4 pt-12 transition-all duration-700`} style={{ backgroundImage: 'radial-gradient(circle at top left, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 20%), radial-gradient(circle at bottom right, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 25%)' }}>
       <div className="w-full max-w-4xl mx-auto">
         <header className="text-center mb-8">
-          <h1 className="text-4xl md:text-5xl font-extrabold text-sky-800 tracking-tight">Luyện Nghe L/N KaTV</h1>
-          <p className="text-lg text-sky-700 mt-2 font-semibold">{gameState === 'playing' ? 'Nghe và chọn chữ cái bắt đầu của từ.' : 'Một ứng dụng giúp bé học tốt hơn.'}</p>
+          <h1 className="text-4xl md:text-5xl font-extrabold text-indigo-800 tracking-tight">L/N vui nhộn -KaTV</h1>
+          <p className="text-lg text-indigo-700 mt-2 font-semibold">Một ứng dụng giúp bé học tốt hơn.</p>
            {currentPlayer && gameState !== 'login' && (
             <div className="mt-4 inline-block bg-white/50 backdrop-blur-sm p-2 px-4 rounded-full text-sm font-bold text-slate-700">Xin chào, {currentPlayer}! 👋</div>
            )}
         </header>
         {renderGameState()}
-        {isContributeModalOpen && <ContributeWordModal onContribute={handleContributeWord} onClose={() => setIsContributeModalOpen(false)} />}
+        {isContributeModalOpen && (
+            <ContributeWordModal onContribute={handleContributeWord} onClose={() => setIsContributeModalOpen(false)} />
+        )}
       </div>
     </main>
   );
 };
 
-
-// =================================================================
-// RENDER APPLICATION
-// =================================================================
-const rootElement = document.getElementById('root');
-if (!rootElement) {
-  throw new Error("Could not find root element to mount to");
-}
-const root = ReactDOM.createRoot(rootElement);
-root.render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+const root = ReactDOM.createRoot(document.getElementById('root')!);
+root.render(<App />);

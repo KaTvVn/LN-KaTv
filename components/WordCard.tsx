@@ -1,4 +1,5 @@
 
+
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { PracticeWord, Difficulty } from '../types';
 
@@ -101,7 +102,8 @@ const Confetti: React.FC<{ onComplete: () => void }> = ({ onComplete }) => {
 const audioContext = typeof window !== 'undefined' ? new (window.AudioContext || (window as any).webkitAudioContext)() : null;
 
 const playCorrectSound = () => {
-  if (!audioContext || audioContext.state === 'suspended') audioContext.resume();
+  // Fix: Correctly resume audio context if suspended.
+  if (audioContext && audioContext.state === 'suspended') audioContext.resume();
   if (!audioContext) return;
   const now = audioContext.currentTime;
 
@@ -124,7 +126,8 @@ const playCorrectSound = () => {
 };
 
 const playIncorrectSound = () => {
-  if (!audioContext || audioContext.state === 'suspended') audioContext.resume();
+  // Fix: Correctly resume audio context if suspended.
+  if (audioContext && audioContext.state === 'suspended') audioContext.resume();
   if (!audioContext) return;
   const now = audioContext.currentTime;
 
